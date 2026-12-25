@@ -1,0 +1,113 @@
+# DGG for Android: full guide
+
+[← Back to the main page](../README.md)
+
+- [Build and install](#build-and-install)
+- [Website view](#website-view)
+- [What keeps working when the site changes](#what-keeps-working-when-the-site-changes)
+- [Known limits](#known-limits)
+- [Where things are](#where-things-are)
+
+If something fails, look in **You > App log**. What has been tested is in [the test checklist](TESTING.md).
+
+## Build and install
+
+1. On the phone, turn on Developer options and USB debugging, then plug it in and accept the prompt.
+2. On the laptop, run:
+
+       ./build.sh install
+
+The first run downloads Gradle, GeckoView and, if needed, the Android SDK. It needs JDK 17+.
+Requires a 64-bit ARM phone on Android 11 or newer.
+
+Back up `~/.android/debug.keystore`. Updates must be signed with the same key, or you will have
+to uninstall first and lose your login and scripts.
+
+## Website view
+
+The older version of the app, which shows the whole site and runs userscripts. It is under **You > Website view**.
+
+### The DGG button
+
+Drag it anywhere. Tap it for reload, scripts, layout and the log.
+
+### Set up scripts
+
+1. DGG button > Install Violentmonkey > Allow.
+2. DGG button > Violentmonkey settings > Settings > Blacklist. Add these lines before
+   installing any scripts, so none can run on your Discord login:
+
+       *://discord.com/*
+       *://*.discord.com/*
+
+3. In Violentmonkey settings, choose + > New, paste in `test-scripts/1-frame-test.user.js`, save.
+
+Add any other login or payment site you use to the Violentmonkey blacklist too, if you run scripts
+that match every website.
+
+## What keeps working when the site changes
+
+Emotes, badges, name colours, streams and videos are lists the app gets from the site each time it
+starts, so new ones appear by themselves. These parts depend on how the site works today:
+
+| Our part | If the site changes it |
+|---|---|
+| Chat message format | Unknown kinds of message are skipped; a big change needs an app update |
+| Emote and badge list addresses | The last saved lists are used |
+| Live stream list address | Streams stays empty; chat still works |
+| Video box on `/bigscreen` | The biggest player on the page is used instead |
+| Domain `destiny.gg` (`Links.kt`, helper manifest) | A new domain needs an app update |
+| Compact layout (Website view) | Turns itself off; the site's own mobile layout shows |
+| Live status address, for go-live alerts | You get an alert saying the check is broken |
+
+## Known limits
+
+- Alerts need Android's permission. Turn one on in You > Alerts and choose Allow.
+- Chat settings start from the ones on the site. Changes in the app stay on the phone.
+- Notes on people start from your tags on the site. Changes in the app stay on the phone.
+- Favourite emotes from the site aren't in the app yet. Use Website view.
+- Search covers what was said since the app connected, up to 3,000 messages.
+- A stream that stops and starts again within 30 minutes counts as the same one, so there is no second alert.
+- Gifts, Donations, Subscription and editing your details open the site's own pages.
+- Ignoring someone in the app stays on the phone. It does not change your list on the site.
+- Opening a conversation marks it as read, as on the site.
+- No moderator tools, such as muting or starting polls. Use Website view.
+- Whisper and mention alerts need the app running in the background. Swiping it away, a force-stop
+  or a reboot disconnects chat until you open the app again.
+- Go-live checks survive swiping away and reboots, but not a force-stop. Battery saver can delay them.
+- With You > Keep the sound on turned off, video pauses when the app leaves the screen, unless it is floating.
+- Website view always pauses when it leaves the screen, unless it is floating.
+- The first stream after opening the app may need one tap on play before it can float.
+- Discord passkeys may not work. Use a password with an authenticator code.
+- In Website view, landscape hides the site menu and the row with Change Platform. DGG button > Show site controls
+  brings them back.
+
+## Where things are
+
+- `HomeActivity.kt`: the main screen's link to Android: floating video, fullscreen, settings
+- `Screens.kt`: colours, tabs, and the phone, sideways and tablet layouts. `Motion.kt`: animations
+- `StreamsScreen.kt`: Streams. `YouScreen.kt`: You, profile and settings
+- `ChatScreen.kt`: chat, message box, emote picker
+- `ChatParts.kt`: polls, donations, user card, swipe to reply. `WhispersScreen.kt`: whispers and mentions
+- `Inbox.kt`: loads and keeps whispers and mentions
+- `Chat.kt`: understands chat messages. `Streams.kt`: stream lists and pasted links
+- `Settings.kt`: chat settings
+- `res/values/strings.xml`: the app's name. `res/drawable/ic_launcher_*.xml`: its icon
+- `Site.kt`: the hidden site page that plays video and carries chat
+- `Images.kt`: emote and badge lists, pictures and their animation
+- `Apng.kt`: takes animated PNGs apart, as Android can't play them. `EmoteShape.kt`: reads emote sizes and frames from the site's style
+- `SheetActivity.kt`: login, profile and other site pages that open on top
+- `MainActivity.kt`: Website view: popup pages, fullscreen, picture-in-picture, debug menu
+- `Extensions.kt`: Violentmonkey and the site helper
+- `Sound.kt`: taking turns with other apps' sound, and playing in the background
+- `Words.kt`: finds links and names in messages
+- `Alerts.kt`: notifications, their settings and replies
+- `LiveCheck.kt`: the 15-minute go-live check
+- `ChatService.kt`: keeps chat connected in the background
+- `Links.kt`: site addresses and link types
+- `Files.kt`: uploads and downloads
+- `Prompts.kt`: dialogs and dropdowns
+- `assets/helper/`: runs inside the site: compact layout, video only view, chat and stream data. Raise `version` in its manifest after
+  every change, or the app keeps using the old copy.
+- `src/demo/`: made-up chat events for testing, only built with `-Pdemo`. Once one has played, nothing is sent to
+  the site until the app restarts. Install the normal build afterwards.
