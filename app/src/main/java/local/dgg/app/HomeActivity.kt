@@ -1,0 +1,268 @@
+package local.dgg.app
+
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.mozilla.geckoview.StorageController
+import java.lang.ref.WeakReference
+
+/** The app's main screen. The screens are drawn in Screens.kt; this ties them to Android and the site. */
+class HomeActivity : ComponentActivity() {
+    val app get() = application as App
+    val assets by lazy { Assets(applicationContext) }
+    val streams = Streams { LiveCheck.runSoon(app) }
+    val settings by lazy { Settings(this) { chat.settingsChanged() } }
+    val chat by lazy { Chat(this) }
+    val inbox by lazy { Inbox(this) }
+    lateinit var site: Site
+        private set
+
+    /** How chat and whispers reach the site. */
+    lateinit var link: Link
+
+    /** The tab being shown. */
+    var tab by mutableIntStateOf(0)
+
+    /** Sideways only: chat is hidden so the video gets the whole screen. */
+    var panelHidden by mutableStateOf(false)
+
+    /** The page open in the You tab. */
+    var page by mutableStateOf(Page.MAIN)
+
+    /** False while Android blocks this app's alerts. */
+    var alertsAllowed by mutableStateOf(true)
+        private set
+
+    var visible = false
+        private set
+    var floating by mutableStateOf(false)
+        private set
+    var fullscreen by mutableStateOf(false)
+        private set
+    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    private val canFloat by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+
+    private val login = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) site.reconnect()
+    }
+    private val sheet = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        // The account may have changed there, such as after logging out.
+        site.reconnect()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(dark, dark)
+        super.onCreate(savedInstanceState)
+        site = Site(this) { event, data ->
+            if (event.startsWith("dggApi:")) streams.handle(event, data) else chat.handle(event, data)
+        }
+        link = site
+        app.home = WeakReference(this)
+        setContent {
+            LaunchedEffect(assets.emotes) { chat.emotesChanged() }
+            AppTheme { HomeScreen(this) }
+        }
+        val filter = IntentFilter(PIP_BUTTON)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(pipButton, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(pipButton, filter, "$packageName.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", null)
+        }
+        assets.load()
+        site.start()
+        follow(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        app.screens++
+        site.shown()
+        inbox.seen()
+        applyAlerts()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The question about allowing alerts may just have been answered.
+        alertsAllowed = app.alerts.allowed
+    }
+
+    override fun onStop() {
+        visible = false
+        app.screens--
+        site.hidden()
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(Alerts.OPEN_STREAM, false)) {
+            tab = WATCH
+            watch("")
+        }
+        follow(intent)
+    }
+
+    /** Goes to what a tapped alert was about. */
+    private fun follow(intent: Intent) {
+        intent.getStringExtra(Alerts.OPEN_WHISPER)?.let(inbox::openWith)
+        if (intent.getBooleanExtra(Alerts.OPEN_MENTIONS, false)) {
+            tab = WHISPERS
+            inbox.showMentions = true
+        }
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(pipButton)
+        ChatService.stop(this)
+        site.close()
+        super.onDestroy()
+    }
+
+    fun watch(hash: String) {
+        streams.current = hash
+        site.watch(hash)
+    }
+
+    fun openLogin() = login.launch(SheetActivity.intent(this, Links.LOGIN, login = true))
+
+    fun openSheet(url: String) = sheet.launch(SheetActivity.intent(this, url))
+
+    fun openWebsite() = startActivity(Intent(this, MainActivity::class.java))
+
+    fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    // ---- Settings -------------------------------------------------------------------------
+
+    var floatOnLeave: Boolean
+        get() = prefs.getBoolean("floatOnLeave", true)
+        set(value) {
+            prefs.edit().putBoolean("floatOnLeave", value).apply()
+            updatePip()
+        }
+
+    /** After an alert setting changed. */
+    fun alertsChanged() {
+        if (app.alerts.liveOn || app.alerts.chatOn) app.alerts.askAndroid(this)
+        applyAlerts()
+    }
+
+    /** Forgets the login on this phone. The rest of the site's data stays. */
+    fun logOut() {
+        val flags = StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.AUTH_SESSIONS
+        app.runtime.storageController.clearDataFromBaseDomain(Links.DOMAIN, flags).accept(
+            { site.reload() },
+            { toast("Couldn't log out. Try Profile > Account instead.") },
+        )
+    }
+
+    /** Must run while the app is on screen: Android refuses to start the chat service otherwise. */
+    private fun applyAlerts() {
+        LiveCheck.schedule(app)
+        LiveCheck.runSoon(app)
+        if (app.alerts.chatOn) ChatService.start(this) else ChatService.stop(this)
+    }
+
+    // ---- Video ----------------------------------------------------------------------------
+
+    fun showFullscreen(on: Boolean) {
+        fullscreen = on
+        requestedOrientation =
+            if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        showBars()
+    }
+
+    /** True while a phone lies on its side. The clock would cover the video then. */
+    var sideways = false
+        set(value) {
+            if (field == value) return
+            field = value
+            showBars()
+        }
+
+    private fun showBars() {
+        window.insetsController?.apply {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            show(WindowInsets.Type.systemBars())
+            if (fullscreen) hide(WindowInsets.Type.systemBars()) else if (sideways) hide(WindowInsets.Type.statusBars())
+        }
+    }
+
+    fun onPlayingChanged() {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (site.playing) window.addFlags(flag) else window.clearFlags(flag)
+        updatePip()
+    }
+
+    /** Play/pause on the floating window. */
+    private val pipButton = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = site.togglePlay()
+    }
+
+    private fun pipParams(): PictureInPictureParams {
+        val playing = site.playing
+        val label = if (playing) "Pause" else "Play"
+        val icon = if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        val tap = PendingIntent.getBroadcast(
+            this, 0, Intent(PIP_BUTTON).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .setActions(listOf(RemoteAction(Icon.createWithResource(this, icon), label, label, tap)))
+        if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(floatOnLeave && playing)
+        return builder.build()
+    }
+
+    private fun updatePip() {
+        if (canFloat) setPictureInPictureParams(pipParams())
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && canFloat && floatOnLeave && site.playing) {
+            runCatching { enterPictureInPictureMode(pipParams()) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        floating = isInPictureInPictureMode
+        app.floating = isInPictureInPictureMode
+        inbox.seen()
+    }
+
+    companion object {
+        const val WATCH = 0
+        const val STREAMS = 1
+        const val WHISPERS = 2
+        const val YOU = 3
+        private const val PIP_BUTTON = "local.dgg.app.NATIVE_PIP_BUTTON"
+    }
+}

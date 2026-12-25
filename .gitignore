@@ -1,0 +1,10 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+.android-sdk/
+local.properties
+# Signing keys and built apps never belong here.
+*.jks
+*.keystore
+*.apk

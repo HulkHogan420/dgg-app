@@ -1,0 +1,8 @@
+<resources>
+    <!-- Android shows the icon on this colour while the app starts. -->
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:colorAccent">#5CB3FF</item>
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+    </style>
+</resources>

@@ -1,0 +1,6 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_back" />
+    <foreground android:drawable="@drawable/ic_launcher_front" />
+    <!-- Used when the phone colours all icons to match the wallpaper. -->
+    <monochrome android:drawable="@drawable/ic_launcher_plain" />
+</adaptive-icon>

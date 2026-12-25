@@ -1,0 +1,17 @@
+<!-- A chat bubble with a play button, and a red dot for live. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.84" android:scaleY="0.84" android:translateX="-0.5" android:translateY="1.5">
+        <path android:pathData="M39,33h30a9,9 0,0 1,9 9v19a9,9 0,0 1,-9 9h-13l-10.4,9.2a1.6,1.6 0,0 1,-2.6 -1.2v-8h-4a9,9 0,0 1,-9 -9v-19a9,9 0,0 1,9 -9z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="34" android:startY="32" android:endX="72" android:endY="78"
+                    android:startColor="#A5D6FF" android:endColor="#3E97F0" />
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#0D2138" android:strokeColor="#0D2138" android:strokeWidth="3" android:strokeLineJoin="round"
+            android:pathData="M49,43.5l14,8l-14,8z" />
+        <path android:fillColor="#13304F" android:pathData="M75,26a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z" />
+        <path android:fillColor="#FF4348" android:pathData="M75,29a6,6 0,1 1,0 12a6,6 0,1 1,0 -12z" />
+    </group>
+</vector>

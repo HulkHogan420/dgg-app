@@ -1,0 +1,521 @@
+package local.dgg.app
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+@Composable
+fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: Boolean) {
+    val chat = home.chat
+    var picking by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<MessageRow?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        if (showTitle) NowPlaying(home)
+        val poll = chat.poll?.takeIf { !it.closed && !(typing && short) }
+        // With the keyboard or a poll on a short screen there is little room, and the message box must always fit.
+        val tight = typing || short && poll != null
+        Appear(chat.support.takeIf { it.isNotEmpty() && !tight }) { SupportBar(home) }
+        Appear(chat.pinned.takeIf { !tight }) { PinnedBar(home, it) }
+        Appear(poll) { PollCard(home, it, if (typing || short) 110.dp else 230.dp) }
+        Appear(chat.focus) { FocusBar(it) { chat.focus = null } }
+        Messages(home, Modifier.weight(1f)) { chosen = it }
+        val left = secondsUntil(chat.mutedUntil)
+        Composer(
+            home, chat.draft, { chat.draft = it },
+            if (left > 0) "Muted for " + if (left < 3600) "${left / 60}:%02d".format(left % 60) else Chat.span(left) else "Message as ${chat.me?.nick}",
+            { picking = true }, chat::send,
+        )
+    }
+    if (picking) EmotePicker(home, { chat.draft = withEmote(chat.draft, it) }) { picking = false }
+    chosen?.let { MessageMenu(home, it) { chosen = null } }
+}
+
+@Composable
+private fun NowPlaying(home: HomeActivity) {
+    val streams = home.streams
+    val other = streams.named(streams.current)
+    Row(
+        Modifier.fillMaxWidth().background(Look.bar).padding(start = 14.dp, end = 4.dp).heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            val own = streams.current.isEmpty()
+            Text(
+                if (own) streams.title.ifEmpty { "Destiny" } else other?.name ?: streams.current.substringAfter('/'),
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (own && streams.live.isNotEmpty()) LiveBadge()
+                val people = if (home.chat.people > 0) "%,d in chat".format(home.chat.people) else "Connecting…"
+                val state = if (own && streams.live.isEmpty()) "Offline · " else ""
+                Text(state + people, color = Look.quiet, fontSize = 12.sp)
+            }
+        }
+        if (streams.current.isNotEmpty()) {
+            IconButton(onClick = { home.watch("") }) {
+                Icon(painterResource(R.drawable.ic_close), "Back to Destiny's stream", tint = Look.quiet)
+            }
+        } else if (streams.live.size > 1) {
+            IconButton(onClick = home.site::changePlatform) {
+                Icon(painterResource(R.drawable.ic_refresh), "Switch platform", tint = Look.quiet)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinnedBar(home: HomeActivity, pinned: Pinned) {
+    var open by remember(pinned.id) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().background(Look.accentDeep.copy(alpha = 0.55f)).clickable { open = !open }.padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_pin), "Pinned", Modifier.size(16.dp), tint = Look.accent)
+        Spacer(Modifier.width(8.dp))
+        val (text, pictures) = rich(home, pinned.tokens, pinned.nick)
+        Text(
+            text, Modifier.weight(1f).padding(vertical = 8.dp), fontSize = 13.sp, inlineContent = pictures,
+            maxLines = if (open) 8 else 1, overflow = TextOverflow.Ellipsis,
+        )
+        IconButton(onClick = home.chat::hidePin) {
+            Icon(painterResource(R.drawable.ic_close), "Hide pinned message", Modifier.size(18.dp), tint = Look.quiet)
+        }
+    }
+}
+
+// ---- Messages -----------------------------------------------------------------------------
+
+@Composable
+private fun Messages(home: HomeActivity, modifier: Modifier, choose: (MessageRow) -> Unit) {
+    val rows = home.chat.rows
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // The list is drawn from the bottom up, so 0 is the newest message.
+    var following by remember { mutableStateOf(true) }
+    val dragging by remember { derivedStateOf { list.isScrollInProgress } }
+    LaunchedEffect(dragging) {
+        if (dragging) following = false else following = list.firstVisibleItemIndex == 0
+        home.chat.readingBack = !following
+    }
+    LaunchedEffect(rows.lastOrNull()?.key, rows.size, following) {
+        if (following) list.scrollToItem(0)
+    }
+
+    Box(modifier.fillMaxWidth()) {
+        Scaled(home.settings.size) {
+            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(vertical = 6.dp), reverseLayout = true) {
+                items(rows.size, key = { rows[rows.size - 1 - it].key }) { i ->
+                    // New messages fade in. Moving the others too would be too busy in a fast chat.
+                    Box(Modifier.animateItem(fadeInSpec = tween(180), placementSpec = null, fadeOutSpec = null)) {
+                        rows.getOrNull(rows.size - 1 - i)?.let { RowView(home, it, choose) }
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(
+            !following && !dragging, Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            Text(
+                "Jump to newest",
+                Modifier.padding(10.dp).clip(RoundedCornerShape(18.dp)).background(Look.accent)
+                    .clickable { scope.launch { list.scrollToItem(0); following = true; home.chat.readingBack = false } }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                color = Color(0xFF00213F), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+/** Draws everything inside it bigger or smaller, pictures too. */
+@Composable
+fun Scaled(size: Float, content: @Composable () -> Unit) {
+    val normal = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(normal.density * size, normal.fontScale), content = content)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) {
+    val side = Modifier.fillMaxWidth()
+    when (row) {
+        is MessageRow -> {
+            val folded = row.removed && !row.shown
+            val (text, pictures) = rich(home, if (folded) listOf(Words("<message removed>")) else row.tokens, null, row, folded)
+            val focus = home.chat.focus
+            val dim = focus != null && !row.person.nick.equals(focus, true) &&
+                !(home.settings.focusMentions && row.text.contains(focus, true))
+            SwipeToReply({ home.chat.mention(row.person.nick) }) {
+                Column(
+                    side.background(
+                        when {
+                            row.spotlight != null -> Look.gold.copy(alpha = 0.16f)
+                            row.aboutMe -> Look.accentDeep.copy(alpha = 0.6f)
+                            else -> Color.Transparent
+                        },
+                    )
+                        .alpha(if (dim) 0.35f else 1f)
+                        .combinedClickable(onLongClick = { choose(row) }) { if (row.removed) home.chat.reveal(row) }
+                        .padding(horizontal = 14.dp, vertical = 3.dp),
+                ) {
+                    row.spotlight?.let { Text("Spotlighted by $it", color = Look.gold, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                    Text(text, fontSize = 15.sp, lineHeight = lineHeight(pictures), inlineContent = pictures)
+                }
+            }
+        }
+        is ComboRow -> Row(side.padding(horizontal = 14.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            home.assets.emotes[row.emote]?.let { EmoteView(it, 1f, animate = !home.settings.stillEmotes) }
+            // The number jumps each time the combo grows.
+            val jump = remember { Animatable(1f) }
+            LaunchedEffect(row.count) {
+                jump.snapTo(1.35f)
+                jump.animateTo(1f)
+            }
+            Text(
+                "  ${row.count}×", Modifier.graphicsLayer { scaleX = jump.value; scaleY = jump.value },
+                color = Look.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            )
+            Text("  combo", color = Look.quiet, fontSize = 13.sp)
+        }
+        is NoticeRow -> Text(
+            row.text,
+            side.clickable(enabled = row.about != null) { row.about?.let(home.chat::openCard) }.padding(horizontal = 14.dp, vertical = 3.dp),
+            color = when (row.kind) {
+                NoticeRow.Kind.INFO -> Look.quiet
+                NoticeRow.Kind.ERROR -> Look.red
+                NoticeRow.Kind.MODERATION -> Look.amber
+            },
+            fontSize = 13.sp,
+        )
+        is EventRow -> EventCard(home, row, side)
+    }
+}
+
+@Composable
+private fun EmoteView(emote: Emote, scale: Float, animate: Boolean) {
+    val context = LocalContext.current
+    val picture = remember(emote.url) { Images.get(context, emote.url, keep = true) }
+    EmoteImage(picture, emote, Modifier.size((emote.width * scale).dp, (emote.height * scale).dp), animate)
+}
+
+/** Text with emotes, badges and links in it. */
+@Composable
+fun rich(
+    home: HomeActivity, tokens: List<Token>, name: String?, message: MessageRow? = null, faded: Boolean = false,
+): Pair<AnnotatedString, Map<String, InlineTextContent>> {
+    val emotes = home.assets.emotes
+    val flairs = home.assets.flairs
+    val settings = home.settings
+    val showTime = settings.showTime
+    val hideBadges = settings.hideBadges
+    val fullLinks = settings.fullLinks
+    val censor = settings.censor
+    val animate = !settings.stillEmotes
+    return remember(tokens, name, message?.key, faded, emotes, flairs, showTime, hideBadges, fullLinks, censor, animate) {
+        val pictures = HashMap<String, InlineTextContent>()
+        fun picture(id: String, width: Float, height: Float, content: @Composable () -> Unit) {
+            pictures[id] = InlineTextContent(
+                Placeholder(width.sp, height.sp, PlaceholderVerticalAlign.Center),
+            ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() } }
+        }
+        val text = buildAnnotatedString {
+            val person = message?.person
+            if (person != null) {
+                if (showTime) withStyle(SpanStyle(color = Look.quiet, fontSize = 12.sp)) { append(clock(message.time) + " ") }
+                val mine = flairs.filter { it.name in person.features }
+                if (!hideBadges) mine.filter { !it.hidden }.forEach { flair ->
+                    val id = "flair ${flair.name}"
+                    picture(id, flair.width.toFloat() + 2, flair.height.toFloat()) {
+                        val context = LocalContext.current
+                        val shown = remember(flair.url) { Images.get(context, flair.url, keep = true) }
+                        WebImage(shown, Modifier.size(flair.width.dp, flair.height.dp))
+                    }
+                    appendInlineContent(id, flair.label)
+                    append(' ')
+                }
+                val color = mine.firstNotNullOfOrNull { it.color }?.let(::Color) ?: Look.text
+                withLink(link(color, bold = true) { home.chat.openCard(person.nick) }) { append(person.nick) }
+                append(if (message.action) " " else "  ")
+            } else if (name != null) {
+                withLink(link(Look.accent, bold = true) { home.chat.openCard(name) }) { append(name) }
+                append("  ")
+            }
+            val body = when {
+                faded -> SpanStyle(color = Look.quiet)
+                message?.green == true -> SpanStyle(color = Look.green)
+                message?.action == true -> SpanStyle(fontStyle = FontStyle.Italic)
+                else -> SpanStyle()
+            }
+            withStyle(body) {
+                tokens.forEach { token ->
+                    when (token) {
+                        is Words -> append(if (censor) token.text.replace(rude) { "*".repeat(it.value.length) } else token.text)
+                        is EmoteToken -> {
+                            val emote = emotes[token.name]
+                            if (emote == null) {
+                                append(token.name)
+                            } else {
+                                val id = "emote ${token.name}"
+                                picture(id, emote.width + 2f, emote.height.toFloat()) { EmoteView(emote, 1f, animate) }
+                                appendInlineContent(id, token.name)
+                            }
+                        }
+                        is LinkToken -> withLink(link(if (token.warn) Look.red else Look.accent) { home.openLink(token.url) }) {
+                            append(if (fullLinks || token.text.length <= 90) token.text else token.text.take(40) + "…" + token.text.takeLast(40))
+                        }
+                        is StreamToken -> withLink(link(Color(0xFF54D6B0)) { home.watch(token.hash) }) { append(token.hash) }
+                    }
+                }
+            }
+        }
+        text to pictures
+    }
+}
+
+/** The same words the site hides when you ask it to. */
+private val rude = Regex("(fuck|shit|cunt|whore|bitch|faggot|fag|nigger|nigga|gusano|cracker|rape)", RegexOption.IGNORE_CASE)
+
+private val clockFormat = java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
+private fun clock(time: Long) = clockFormat.format(java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault()))
+
+/** Lines with emotes grow to fit them. A fixed height would make them overlap. */
+fun lineHeight(pictures: Map<String, InlineTextContent>) =
+    if (pictures.keys.any { it.startsWith("emote ") }) TextUnit.Unspecified else 21.sp
+
+private fun link(color: Color, bold: Boolean = false, open: () -> Unit) =
+    LinkAnnotation.Clickable("link", TextLinkStyles(SpanStyle(color = color, fontWeight = if (bold) FontWeight.SemiBold else null))) { open() }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageMenu(home: HomeActivity, row: MessageRow, close: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = close, containerColor = Look.card) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            Text(row.person.nick, Modifier.padding(horizontal = 20.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(row.text, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = Look.quiet, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            @Composable
+            fun action(text: String, run: () -> Unit) = Text(
+                text, Modifier.fillMaxWidth().clickable { run(); close() }.padding(horizontal = 20.dp, vertical = 14.dp), fontSize = 16.sp,
+            )
+            action("Mention") { home.chat.mention(row.person.nick) }
+            action("Whisper") { home.inbox.openWith(row.person.nick) }
+            action("About ${row.person.nick}") { home.chat.openCard(row.person.nick) }
+            action("Copy message") {
+                val clipboard = home.getSystemService(android.content.ClipboardManager::class.java)
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Chat message", row.text))
+            }
+        }
+    }
+}
+
+// ---- Writing ------------------------------------------------------------------------------
+
+@Composable
+fun Composer(
+    home: HomeActivity, draft: String, change: (String) -> Unit, hint: String, pickEmote: () -> Unit, send: () -> Unit,
+) {
+    val chat = home.chat
+    if (chat.me == null) {
+        Box(Modifier.fillMaxWidth().background(Look.bar).padding(10.dp).heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+            if (chat.known) {
+                Button(onClick = home::openLogin, Modifier.fillMaxWidth()) { Text("Log in to chat") }
+            } else {
+                Text("Connecting…", color = Look.quiet)
+            }
+        }
+        return
+    }
+
+    // Keeps the cursor in place. Text set from elsewhere, such as an emote, puts it at the end.
+    var field by remember { mutableStateOf(TextFieldValue(draft)) }
+    if (field.text != draft) field = TextFieldValue(draft, TextRange(draft.length))
+
+    Column(Modifier.fillMaxWidth().background(Look.bar)) {
+        if (home.settings.suggest) Suggestions(home, draft, change)
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Look.raised).heightIn(min = 44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicTextField(
+                    value = field,
+                    onValueChange = { field = it; change(it.text) },
+                    modifier = Modifier.weight(1f).padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
+                    textStyle = TextStyle(color = Look.text, fontSize = 16.sp),
+                    cursorBrush = SolidColor(Look.accent),
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    decorationBox = { inner ->
+                        if (field.text.isEmpty()) Text(hint, color = Look.quiet, fontSize = 16.sp, maxLines = 1)
+                        inner()
+                    },
+                )
+                IconButton(onClick = pickEmote, Modifier.size(44.dp)) {
+                    Icon(painterResource(R.drawable.ic_smile), "Emotes", tint = Look.quiet)
+                }
+            }
+            IconButton(onClick = send, Modifier.size(44.dp)) {
+                Icon(painterResource(R.drawable.ic_send), "Send", tint = if (field.text.isBlank()) Look.quiet else Look.accent)
+            }
+        }
+    }
+}
+
+/** Matching emotes and names for the word being typed. */
+@Composable
+private fun Suggestions(home: HomeActivity, draft: String, change: (String) -> Unit) {
+    val chat = home.chat
+    val word = draft.substringAfterLast(' ')
+    val start = word.removePrefix("@")
+    val found = remember(word, home.assets.emotes) {
+        if (start.length < 2) return@remember emptyList<Pair<String, Emote?>>()
+        val me = chat.me
+        val emotes = if (word.startsWith("@") || me == null) emptyList() else home.assets.emotes.values
+            .filter { it.name.startsWith(start, true) && chat.canUse(me, it) }.take(8).map { it.name to it }
+        val names = chat.nicks.values.filter { it.startsWith(start, true) }.take(8).map { it to null }
+        (emotes + names).filter { it.first != word }
+    }
+    if (found.isEmpty()) return
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 10.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        found.forEach { (name, emote) ->
+            Row(
+                Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(Look.raised)
+                    .clickable { change(draft.dropLast(word.length) + name + " ") }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (emote != null) {
+                    EmoteView(emote, 0.8f, animate = false)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(name, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+/** Adds an emote to a draft, with the spaces chat needs around it. */
+fun withEmote(draft: String, name: String) =
+    draft + (if (draft.isEmpty() || draft.endsWith(" ")) "" else " ") + name + " "
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EmotePicker(home: HomeActivity, pick: (String) -> Unit, close: () -> Unit) {
+    val chat = home.chat
+    var search by remember { mutableStateOf("") }
+    val me = chat.me
+    val shown = remember(search, home.assets.emotes, me) {
+        home.assets.emotes.values.filter { it.name.contains(search, true) && (me == null || chat.canUse(me, it)) }
+            .sortedBy { it.name.lowercase() }
+    }
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(), containerColor = Look.card) {
+        BasicTextField(
+            value = search, onValueChange = { search = it }, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(22.dp)).background(Look.raised)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            textStyle = TextStyle(color = Look.text, fontSize = 16.sp), cursorBrush = SolidColor(Look.accent),
+            decorationBox = { inner ->
+                if (search.isEmpty()) Text("Search ${home.assets.emotes.size} emotes", color = Look.quiet, fontSize = 16.sp)
+                inner()
+            },
+        )
+        LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().height(380.dp), contentPadding = PaddingValues(12.dp)) {
+            items(shown, key = { it.name }) { emote ->
+                Column(
+                    Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                        pick(emote.name)
+                        close()
+                    }.padding(vertical = 8.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.height(40.dp), contentAlignment = Alignment.Center) {
+                        EmoteView(emote, minOf(1f, 66f / emote.width), animate = false)
+                    }
+                    Text(emote.name, color = Look.quiet, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
