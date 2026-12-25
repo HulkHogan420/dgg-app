@@ -62,11 +62,11 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | Search, tappable names and notes | | Pass with made-up messages |
 | Send a message or whisper | It appears in chat | |
 | Log out, then log in | Login page closes itself and chat reconnects as you | |
-| Moving emotes | All animated ones move; tapping a message or a combo plays them again; "Keep emotes moving" works | The 18 animated PNGs are read correctly on a computer; not seen on the phone yet |
-| Long pinned message | Opens to be read in full, hides with X, comes back with the pin button | Not tried on the phone yet |
-| Chat on the left, and its width | The video moves over and keeps playing | Not tried on the phone yet |
-| Pop-ups while chat is hidden | Your name, a new poll, and a whisper without its text | Not tried on the phone yet |
-| Tap a mention | Their name goes in the message box | Not tried on the phone yet |
+| Moving emotes | All animated ones move; tapping a message or a combo plays them again; "Keep emotes moving" works | Pass; 5 of the animated ones were watched on the phone, the 18 animated PNGs were all read on a computer |
+| Long pinned message | Opens to be read in full, hides with X, comes back with the pin button | Pass |
+| Chat on the left, and its width | The video moves over and keeps playing | Moves over; not tried with a video playing |
+| Pop-ups while chat is hidden | Your name, a new poll, and a whisper without its text | Pass with made-up events |
+| Tap a mention | Their name goes in the message box | Pass with a made-up mention |
 | Twitch | Tap a `#twitch/name` link in chat | |
 | Destiny live | LIVE badge; switching platform works | |
 | Video fullscreen | Turns sideways; Back leaves it | |

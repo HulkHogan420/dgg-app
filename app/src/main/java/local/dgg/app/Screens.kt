@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -280,7 +281,7 @@ private fun SmallTabs(home: HomeActivity, shown: List<Int>, open: Int, choose: (
         }
     }
     Box(Modifier.weight(1f).height(48.dp).clickable { home.panelHidden = true }, contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_hide), "Hide this side", Modifier.size(24.dp), tint = Look.quiet)
+        Icon(painterResource(R.drawable.ic_hide), "Hide this side", Modifier.size(24.dp).scale(if (home.settings.chatLeft) -1f else 1f, 1f), tint = Look.quiet)
     }
 }
 
