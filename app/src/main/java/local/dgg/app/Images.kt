@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,26 +48,43 @@ class Picture {
     var tick by mutableIntStateOf(0)
 }
 
-/** Downloads each picture once. Emotes and badges are also kept on the phone. */
+/** Downloads pictures. Emotes and badges are kept, on the phone too. Stream pictures change, so only recent ones are. */
 object Images {
-    private val pictures = HashMap<String, Picture>()
+    private const val FRESH = 5 * 60 * 1000L
+    private val kept = HashMap<String, Picture>()
+
+    private class Recent(val picture: Picture, var loadedAt: Long)
+
+    private val recent = object : LinkedHashMap<String, Recent>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Recent>) = size > 60
+    }
     private val workers = Executors.newFixedThreadPool(4)
 
     /** Call on the main thread. */
-    fun get(context: Context, url: String, keep: Boolean): Picture = pictures.getOrPut(url) {
-        val picture = Picture()
+    fun get(context: Context, url: String, keep: Boolean): Picture {
+        // If it fails, forget it, so it is tried again the next time it is needed.
+        if (keep) return kept.getOrPut(url) { Picture().also { fetch(context, url, true, it) { kept.remove(url) } } }
+        val now = SystemClock.elapsedRealtime()
+        val entry = recent.getOrPut(url) { Recent(Picture(), -FRESH) }
+        if (now - entry.loadedAt >= FRESH) {
+            entry.loadedAt = now
+            // The old picture stays until the new one is here.
+            fetch(context, url, false, entry.picture) { entry.loadedAt = -FRESH }
+        }
+        return entry.picture
+    }
+
+    private fun fetch(context: Context, url: String, keep: Boolean, picture: Picture, failed: () -> Unit) {
         val folder = File(context.applicationContext.cacheDir, "pictures")
         workers.execute {
             val drawable = try {
                 decode(load(folder, url, keep))
             } catch (e: Exception) {
-                // Forget it, so it is tried again the next time it is needed.
-                mainHandler.post { pictures.remove(url) }
+                mainHandler.post(failed)
                 return@execute
             }
             mainHandler.post { show(picture, drawable) }
         }
-        picture
     }
 
     private fun load(folder: File, url: String, keep: Boolean): ByteArray {

@@ -159,6 +159,7 @@ class Chat(private val home: HomeActivity) {
                     support.clear()
                     each(data) { name, text -> supportEvent(name, JSONObject(text))?.let(::addSupport) }
                 }
+                "PEOPLE" -> data.toIntOrNull()?.let { people = it }
                 "CONNECTING" -> connected = false
                 "CLOSE" -> {
                     if (connected) notice("Lost the connection. Reconnecting…")
@@ -172,7 +173,7 @@ class Chat(private val home: HomeActivity) {
                     val before = me?.nick
                     me = if (data == "null") null else person(JSONObject(data))
                     if (me?.nick != before) mutedUntil = 0
-                    loadIgnored()
+                    loadIgnored(me?.nick != before)
                     inbox.connected(me?.nick)
                 }
                 "UPDATEUSER" -> JSONObject(data).let { if (it.optString("nick") == me?.nick) me = person(it) }
@@ -216,9 +217,16 @@ class Chat(private val home: HomeActivity) {
             if (seen.size > 1000) seen.remove(seen.first())
         }
         when (event) {
-            "MSG" -> message(person(json), text, time)
+            "MSG" -> {
+                // It arrived, so it must not come back when something else is refused later.
+                if (isMe(nick) && !inHistory) lastSent = ""
+                message(person(json), text, time)
+            }
             "PRIVMSG" -> whispered(nick, text, time, json.optString("messageid"))
-            "PRIVMSGSENT" -> whisperedLast = null
+            "PRIVMSGSENT" -> {
+                whisperedLast = null
+                lastSent = ""
+            }
             "ERR" -> error(json)
             "MUTE" -> {
                 val length = json.optLong("duration")
@@ -333,8 +341,8 @@ class Chat(private val home: HomeActivity) {
                 return
             }
         }
-        val aboutMe = !isMe(person.nick) && highlight?.containsMatchIn(text) == true
-        val fromFavorite = !isMe(person.nick) && person.nick.lowercase() in highlightNicks
+        val aboutMe = isAboutMe(person, text)
+        val fromFavorite = isFavorite(person)
         val green = text.startsWith(">") && (person.isSubscriber || person.isModerator)
         val row = MessageRow(
             nextKey++, person, text, time, tokens(text, person),
@@ -348,6 +356,9 @@ class Chat(private val home: HomeActivity) {
             app.alerts.showMention(if (named) "${person.nick} mentioned you" else "${person.nick} said", text)
         }
     }
+
+    private fun isAboutMe(person: Person, text: String) = !isMe(person.nick) && highlight?.containsMatchIn(text) == true
+    private fun isFavorite(person: Person) = !isMe(person.nick) && person.nick.lowercase() in highlightNicks
 
     fun canUse(person: Person, emote: Emote) =
         person.isModerator || if (emote.patreon) person.patreon else emote.tier <= person.tier
@@ -523,7 +534,10 @@ class Chat(private val home: HomeActivity) {
         val poll = poll ?: return
         when {
             poll.ended -> Unit
-            poll.canVote -> home.link.send("CASTVOTE", JSONObject().put("vote", option.toString()))
+            poll.canVote -> {
+                lastSent = ""
+                home.link.send("CASTVOTE", JSONObject().put("vote", option.toString()))
+            }
             else -> problem("You have already voted.")
         }
     }
@@ -559,20 +573,46 @@ class Chat(private val home: HomeActivity) {
         val all = listOfNotNull(me?.nick?.takeIf { settings.highlightMe }) + settings.words
         highlight = if (all.isEmpty()) null else
             Regex(all.joinToString("|", """(?<!\w)(""", """)(?!\w)""") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
-    }
-
-    private fun loadIgnored() {
-        ignoredHere = prefs.getStringSet("add", null).orEmpty().toSet()
-        allowedHere = prefs.getStringSet("remove", null).orEmpty().toSet()
-        ignoredOnSite = emptySet()
-        settings.fromSite(null)
-        if (me == null) return
-        home.link.fetch("/api/chat/me/settings") { body ->
-            settings.fromSite(Inbox.arrayOf(body))
-            ignoredOnSite = settings.siteTexts("ignorenicks").map(String::lowercase).toSet()
-            removeIgnored()
+        // Messages already here too, such as those from before the app opened.
+        changeMessages {
+            val on = isAboutMe(it.person, it.text) || isFavorite(it.person)
+            if (on != it.aboutMe) it.copy(aboutMe = on) else it
         }
     }
+
+    private fun loadIgnored(newAccount: Boolean) {
+        ignoredHere = prefs.getStringSet("add", null).orEmpty().toSet()
+        allowedHere = prefs.getStringSet("remove", null).orEmpty().toSet()
+        val nick = me?.nick
+        // Start from the last known settings, so they work at once and even if the site doesn't answer.
+        if (newAccount) useSite(if (nick != null && nick == prefs.getString("siteNick", null)) Inbox.arrayOf(prefs.getString("siteSettings", null)) else null)
+        if (nick != null) askForSettings(nick, 4)
+    }
+
+    private fun askForSettings(nick: String, tries: Int) {
+        if (me?.nick != nick) return
+        home.link.fetch("/api/chat/me/settings") { body ->
+            val list = Inbox.arrayOf(body)
+            when {
+                me?.nick != nick -> Unit
+                list != null -> {
+                    prefs.edit().putString("siteNick", nick).putString("siteSettings", body).apply()
+                    useSite(list)
+                }
+                tries > 1 -> mainHandler.postDelayed({ askForSettings(nick, tries - 1) }, 10_000)
+                else -> EventLog.add("Couldn't load your chat settings from the site")
+            }
+        }
+    }
+
+    private fun useSite(list: JSONArray?) {
+        settings.fromSite(list)
+        ignoredOnSite = settings.siteTexts("ignorenicks").map(String::lowercase).toSet()
+        removeIgnored()
+    }
+
+    /** After logging out. */
+    fun forgetSite() = prefs.edit().remove("siteNick").remove("siteSettings").apply()
 
     private fun removeIgnored() = rows.removeAll { it is MessageRow && isIgnored(it.person.nick) }
 
@@ -656,6 +696,7 @@ class Chat(private val home: HomeActivity) {
             isMe(nick) -> return "You can't whisper to yourself."
             !connected -> return "Not connected yet. Try again in a moment."
         }
+        lastSent = ""
         home.link.send("PRIVMSG", JSONObject().put("nick", nick).put("data", text))
         whisperedLast = nick to text
         replyTo = nick
@@ -675,7 +716,7 @@ class Chat(private val home: HomeActivity) {
         val whisper = whisperedLast
         whisperedLast = null
         if (whisper != null) inbox.refused(whisper.first, whisper.second, text)
-        if (whisper != null && !home.visible) app.alerts.replyFailed(whisper.first, text)
+        if (whisper != null && (!home.visible || home.floating)) app.alerts.replyFailed(whisper.first, text)
         if (whisper != null && home.tab == HomeActivity.WHISPERS) return
         problem(text)
         // Give a rejected message back instead of losing it.

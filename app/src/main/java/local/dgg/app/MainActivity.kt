@@ -216,7 +216,10 @@ class MainActivity : Activity() {
     /** Loads a page in the main view, reopening the engine page first if it crashed. */
     private fun openMain(url: String) {
         if (!mainSession.isOpen) {
+            // The view stays black unless it takes the page again.
+            mainView.releaseSession()
             mainSession.open(runtime)
+            mainView.setSession(mainSession)
             // Chat only sends alerts when it knows it is off screen.
             mainSession.setActive(visible)
         }

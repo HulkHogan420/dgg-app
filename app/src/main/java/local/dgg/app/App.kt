@@ -2,6 +2,7 @@ package local.dgg.app
 
 import java.lang.ref.WeakReference
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -33,11 +34,13 @@ class App : Application() {
 
     /** One engine per app process. Created on first use so Gecko's child processes never create it. */
     val runtime: GeckoRuntime by lazy {
+        val testing = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         GeckoRuntime.create(
             this,
             GeckoRuntimeSettings.Builder()
-                .consoleOutput(true)
-                .remoteDebuggingEnabled(true)
+                // Only in test builds. Otherwise a computer could look inside the logged-in pages.
+                .consoleOutput(testing)
+                .remoteDebuggingEnabled(testing)
                 .build(),
         ).also { it.webNotificationDelegate = alerts }
     }

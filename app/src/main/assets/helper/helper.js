@@ -192,14 +192,29 @@ function startNative() {
     const name = line.split(" ", 1)[0];
     const data = line.slice(name.length + 1);
     if (name === "PING") return chat.send("PONG " + data);
-    // Thousands of people come and go. The app only needs the list of names.
-    if (name === "JOIN" || name === "QUIT" || name === "USERSDELTA") return;
+    // Thousands of people come and go. The app only needs the list of names, then how many there are.
+    if (name === "JOIN" || name === "QUIT" || name === "USERSDELTA") return countPeople(name, JSON.parse(data));
     if (name === "NAMES") {
       const { users, connectioncount } = JSON.parse(data);
+      people = new Set(users.map((u) => u.nick.toLowerCase()));
       return tell(name, JSON.stringify({ connectioncount, nicks: users.map((u) => u.nick) }));
     }
     if (name === "ME" && data === "null" && !checkedLogin) checkLogin();
     tell(name, data);
+  }
+
+  let people = new Set();
+  let countTimer = 0;
+  function countPeople(name, data) {
+    const added = name === "JOIN" ? [data] : data.added || [];
+    const removed = name === "QUIT" ? [data] : data.removed || [];
+    added.forEach((u) => people.add(u.nick.toLowerCase()));
+    removed.forEach((u) => people.delete(u.nick.toLowerCase()));
+    // At most every few seconds, so a busy chat doesn't redraw the title all the time.
+    countTimer = countTimer || setTimeout(() => {
+      countTimer = 0;
+      if (chat.readyState === 1) tell("PEOPLE", String(people.size));
+    }, 3000);
   }
 
   /** Right after the app starts, "Remember Me" may log you in just after chat connected. */

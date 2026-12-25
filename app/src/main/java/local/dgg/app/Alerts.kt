@@ -84,8 +84,10 @@ class Alerts(private val context: Context) : WebNotificationDelegate {
     /** Shows your answer in the alert, or why it couldn't be sent. */
     fun showReply(nick: String, text: String) = talk(nick, text, null)
 
-    fun replyFailed(nick: String, why: String) =
+    fun replyFailed(nick: String, why: String) {
         post("failed", WHISPERS, "Your reply to $nick wasn't sent", why, openApp(whisperFrom = nick))
+        EventLog.add("Alert shown: a whisper wasn't sent")
+    }
 
     private fun talk(nick: String, text: String, from: Person?) {
         val lines = (talks[nick.lowercase()].orEmpty() + MessagingStyle.Message(text, System.currentTimeMillis(), from)).takeLast(6)

@@ -12,6 +12,7 @@ import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
+import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.SlowScriptResponse
 import org.mozilla.geckoview.WebExtension
@@ -39,6 +40,12 @@ class Site(
     private var player: MediaSession? = null
     private var pausedByApp = false
     private var lastCrash = 0L
+
+    /** Shows the page. After a crash it must let go of the page and take it again, or it stays black. */
+    var view: GeckoView? = null
+
+    /** Something to watch that was chosen before the page was ready. */
+    private var wanted: String? = null
 
     var playing by mutableStateOf(false)
         private set
@@ -92,7 +99,9 @@ class Site(
     override fun send(name: String, data: JSONObject) = command("send", "$name $data")
 
     /** Shows a stream by its short address, such as #kick/name. Empty means Destiny's own stream. */
-    fun watch(hash: String) = command("watch", hash)
+    fun watch(hash: String) {
+        if (port == null) wanted = hash else command("watch", hash)
+    }
 
     fun changePlatform() = command("platform", "")
 
@@ -149,6 +158,8 @@ class Site(
                     // The site's own chat frame also reports in before it is removed.
                     if (!json.has("event")) return
                     port = from
+                    wanted?.let { command("watch", it) }
+                    wanted = null
                     if (json.optString("event") == "REPLY") return answer(json.optString("data"))
                     onEvent(json.optString("event"), json.optString("data"))
                 }
@@ -209,11 +220,16 @@ class Site(
         lastCrash = now
     }
 
-    private fun reopen() {
+    /** Starts the page again if it isn't running. */
+    fun reopen() {
         if (activity.isDestroyed || session.isOpen) return
+        view?.releaseSession()
         session.open(app.runtime)
         session.setActive(app.onScreen)
-        session.loadUri(Links.HOME)
+        view?.setSession(session)
+        // Carry on with what was being watched.
+        wanted = null
+        session.loadUri(Links.HOME + activity.streams.current)
     }
 
     private inner class Permissions : GeckoSession.PermissionDelegate {

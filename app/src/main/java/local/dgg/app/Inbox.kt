@@ -87,12 +87,14 @@ class Inbox(private val home: HomeActivity) {
         }
         listed = false
         if (nick == null) return
-        home.link.fetch("/api/messages/unread-count") { body ->
-            val count = objectOf(body)?.optJSONObject("data")?.optInt("count", -1) ?: -1
-            if (count >= 0) unread = count
-        }
+        countUnread()
         if (home.tab == HomeActivity.WHISPERS) load()
         open?.let { if (reading) loadThread(it) }
+    }
+
+    private fun countUnread() = home.link.fetch("/api/messages/unread-count") { body ->
+        val count = objectOf(body)?.optJSONObject("data")?.optInt("count", -1) ?: -1
+        if (count >= 0) unread = count
     }
 
     // ---- The list -------------------------------------------------------------------------
@@ -204,6 +206,8 @@ class Inbox(private val home: HomeActivity) {
         val count = conversations.firstOrNull { it.nick.equals(nick, true) }?.unread ?: 0
         unread = (unread - count).coerceAtLeast(0)
         if (count > 0) update(nick, { it.copy(unread = 0) }, toTop = false)
+        // Without an up to date list, only the site knows how many there were.
+        if (!listed || conversations.none { it.nick.equals(nick, true) }) countUnread()
         home.app.alerts.clearWhisper(nick)
     }
 

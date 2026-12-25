@@ -140,10 +140,14 @@ fun HomeScreen(home: HomeActivity) {
                 GeckoView(context).apply {
                     coverUntilFirstPaint(android.graphics.Color.BLACK)
                     setSession(home.site.session)
+                    home.site.view = this
                 }
             },
             modifier = Modifier.offset(y = videoTop).size(videoWidth, videoHeight),
-            onRelease = { it.releaseSession() },
+            onRelease = {
+                if (home.site.view === it) home.site.view = null
+                it.releaseSession()
+            },
         )
         if (videoOnly) return@BoxWithConstraints
 

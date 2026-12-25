@@ -51,6 +51,10 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | Tablet, upright and sideways | Streams in columns; sideways, the stream list sits under the video | Pass in an imitated tablet size on the phone; no real tablet tried |
 | Turn the phone during a video | It keeps playing | Pass |
 | Animations | Smooth when changing tabs and pages | Half of frames took 7 ms or less, 10% were late |
+| Android closes the video page | The same stream comes back, with the app open, away or floating, and in Website view | Pass, by closing it on purpose |
+| People in chat | The number follows people joining and leaving | Pass, same as the site's own number |
+| Site settings can't be loaded | The last known ones stay in use | Pass with made-up settings |
+| Refused message, vote or reply | Only the refused text comes back; a failed reply while floating gives an alert | Pass with made-up errors |
 | Send a message or whisper | It appears in chat | |
 | Log out, then log in | Login page closes itself and chat reconnects as you | |
 | Twitch | Tap a `#twitch/name` link in chat | |

@@ -38,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /** Such as "4h 22m". */
 private fun length(millis: Long): String {
@@ -282,5 +284,13 @@ private fun addToCalendar(home: HomeActivity, event: Happening) {
 @Composable
 private fun Thumbnail(url: String, modifier: Modifier) {
     val context = LocalContext.current
-    WebImage(remember(url) { Images.get(context, url, keep = false) }, modifier)
+    val picture = remember(url) { Images.get(context, url, keep = false) }
+    LaunchedEffect(url) {
+        // Live previews change while the address stays the same.
+        while (true) {
+            delay(5 * 60 * 1000L + 1000)
+            Images.get(context, url, keep = false)
+        }
+    }
+    WebImage(picture, modifier)
 }

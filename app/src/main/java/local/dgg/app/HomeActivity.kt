@@ -110,6 +110,8 @@ class HomeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // If the page was closed while away, or while floating, don't wait to start it again.
+        site.reopen()
         // The question about allowing alerts may just have been answered.
         alertsAllowed = app.alerts.allowed
     }
@@ -178,7 +180,10 @@ class HomeActivity : ComponentActivity() {
     fun logOut() {
         val flags = StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.AUTH_SESSIONS
         app.runtime.storageController.clearDataFromBaseDomain(Links.DOMAIN, flags).accept(
-            { site.reload() },
+            {
+                chat.forgetSite()
+                site.reload()
+            },
             { toast("Couldn't log out. Try Profile > Account instead.") },
         )
     }

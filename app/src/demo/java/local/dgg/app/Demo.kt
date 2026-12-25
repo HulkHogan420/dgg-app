@@ -127,6 +127,25 @@ class Demo : BroadcastReceiver() {
                 }
                 home.openFileOutput("icon.png", 0).use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             }
+            // An old message must stay gone once it arrived, and come back if it was refused.
+            "resend" -> {
+                fun error(code: String) = home.chat.handle("ERR", """{"description":"$code"}""")
+                home.chat.draft = "arrived"; home.chat.send(); say(me, "arrived"); error("alreadyvoted")
+                val first = home.chat.draft
+                home.chat.draft = "refused"; home.chat.send(); error("throttled")
+                val second = home.chat.draft
+                home.chat.draft = "again"; home.chat.send(); home.chat.whisper("DemoPal", "please refuse"); error("privmsgbanned")
+                Log.i("Demo", "resend: '$first' '$second' '${home.chat.draft}'")
+                home.chat.draft = ""
+            }
+            "pineapple" -> say("DemoNice", "I like pineapple", now)
+            "login" -> home.chat.handle("ME", user("DemoMe").toString())
+            "logout" -> home.chat.handle("ME", "null")
+            "sitefail" -> (home.link as Fake).settingsFail = true
+            "ignoredsays" -> say("DemoIgnored", "you should not see this", now)
+            "check" -> Log.i("Demo", "check: highlighted=${home.chat.rows.filterIsInstance<MessageRow>().filter { "pineapple" in it.text }.map { it.aboutMe }} " +
+                "ignoredShown=${home.chat.rows.any { it is MessageRow && it.person.nick == "DemoIgnored" }} words=${home.settings.words} people=${home.chat.people} unread=${home.inbox.unread}")
+            "count" -> { home.tab = HomeActivity.WATCH; home.inbox.connected(home.chat.me?.nick) }
             "streams" -> home.tab = HomeActivity.STREAMS
             "links" -> {
                 val id = "e0829d59-8b57-4266-8f29-003543e339f3"
@@ -169,7 +188,8 @@ class Demo : BroadcastReceiver() {
 
     private class Fake(private val home: HomeActivity) : Link {
         val log = ArrayList<String>()
-        private var vote = 0
+        private var read = false
+        var settingsFail = false
 
         override fun send(name: String, data: JSONObject) {
             log += "$name $data"
@@ -180,17 +200,17 @@ class Demo : BroadcastReceiver() {
         override fun fetch(path: String, post: Boolean, done: (String?) -> Unit) {
             log += "${if (post) "POST " else ""}$path"
             val body = when {
-                "/unread-count" in path -> """{"success":true,"data":{"count":2}}"""
+                "/unread-count" in path -> """{"success":true,"data":{"count":${if (read) 0 else 2}}}"""
                 "/conversations" in path -> """{"success":true,"data":{"more":false,"nextPageOffset":null,"results":[
                     {"username":"DemoPal","userId":1,"lastMessage":"see you there","timestamp":"2026-12-24T19:00:00+0000","lastMessageFromMe":false,"unread":2},
                     {"username":"DemoOld","userId":2,"lastMessage":"thanks!","timestamp":"2026-11-02T10:00:00+0000","lastMessageFromMe":true,"unread":0}]}}"""
-                "/inbox" in path -> """[{"from":"DemoPal","message":"see you there","timestamp":"2026-12-24T19:00:00+0000"},
-                    {"from":"${home.chat.me?.nick}","message":"are you coming? OMEGALUL","timestamp":"2026-12-24T18:55:00+0000"}]"""
+                "/inbox" in path -> { read = true; """[{"from":"DemoPal","message":"see you there","timestamp":"2026-12-24T19:00:00+0000"},
+                    {"from":"${home.chat.me?.nick}","message":"are you coming? OMEGALUL","timestamp":"2026-12-24T18:55:00+0000"}]""" }
                 "/mentions" in path -> """{"success":true,"data":[{"nick":"DemoNice","text":"hey ${home.chat.me?.nick} nice one","date":1798138800}]}"""
                 "/userinfo" in path -> """{"success":true,"data":{"id":5,"nick":"DemoNice","features":["subscriber","flair13"],"createdDate":"2016-03-08T01:48:44+00:00",
                     "bio":"Just a test person.","gender":"nonbinary","age":"25-34","watching":{"platform":"kick","id":"xqc"}}}"""
                 "/stalk" in path -> """{"success":true,"data":{"nick":"DemoNice","lines":[{"timestamp":1798138800,"text":"an older message"}]}}"""
-                "/me/settings" in path -> """[["ignorenicks",["demoignored"]],["customhighlight",[]]]"""
+                "/me/settings" in path -> """[["ignorenicks",["demoignored"]],["customhighlight",["pineapple"]]]""".takeUnless { settingsFail }
                 else -> """{"success":true}"""
             }
             mainHandler.postDelayed({ done(body) }, 300)
