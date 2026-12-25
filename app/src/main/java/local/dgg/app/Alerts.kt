@@ -55,6 +55,7 @@ class Alerts(private val context: Context) : WebNotificationDelegate {
                 NotificationChannel(WHISPERS, "Whispers", high),
                 NotificationChannel(MENTIONS, "Mentions and highlights", high),
                 NotificationChannel(SCRIPTS, "Userscripts", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(PLAYING, "Playing in the background", NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CONNECTION, "Chat connection", NotificationManager.IMPORTANCE_MIN),
             ),
         )
@@ -166,6 +167,23 @@ class Alerts(private val context: Context) : WebNotificationDelegate {
             .setOngoing(true)
             .build()
 
+    /** The player on the lock screen. Android shows it even if this app's alerts are off. */
+    fun listenNotice(controls: android.media.session.MediaSession.Token, title: String, playing: Boolean): Notification {
+        val tap = PendingIntent.getService(
+            context, 0, Intent(context, ListenService::class.java).setAction(ListenService.TOGGLE), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val icon = Icon.createWithResource(context, if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        return Notification.Builder(context, PLAYING)
+            .setSmallIcon(R.drawable.ic_alert)
+            .setContentTitle(title)
+            .setContentIntent(openApp())
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(playing)
+            .addAction(Notification.Action.Builder(icon, if (playing) "Pause" else "Play", tap).build())
+            .setStyle(Notification.MediaStyle().setMediaSession(controls).setShowActionsInCompactView(0))
+            .build()
+    }
+
     private fun openApp(stream: Boolean = false, whisperFrom: String? = null, mentions: Boolean = false): PendingIntent {
         val intent = Intent(context, HomeActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -195,6 +213,7 @@ class Alerts(private val context: Context) : WebNotificationDelegate {
         private const val WHISPERS = "whispers"
         private const val MENTIONS = "mentions"
         private const val SCRIPTS = "scripts"
+        private const val PLAYING = "playing"
         private const val CONNECTION = "connection"
     }
 }

@@ -58,10 +58,10 @@ import kotlin.math.roundToInt
 
 /** The pages of the You tab. */
 enum class Page(val title: String) {
-    MAIN("You"), PROFILE("Profile"), CHAT("Chat settings"), WORDS("Highlights"), IGNORED("Ignored people"), ALERTS("Alerts");
+    MAIN("You"), PROFILE("Profile"), CHAT("Chat settings"), WORDS("Highlights"), IGNORED("Ignored people"), NOTES("Notes on people"), ALERTS("Alerts");
 
     /** Where Back goes. */
-    val parent get() = if (this == WORDS || this == IGNORED) CHAT else MAIN
+    val parent get() = if (this == WORDS || this == IGNORED || this == NOTES) CHAT else MAIN
 }
 
 @Composable
@@ -93,6 +93,7 @@ private fun OnePage(home: HomeActivity, page: Page) {
                     Page.CHAT -> ChatSettings(home)
                     Page.WORDS -> Highlights(home)
                     Page.IGNORED -> Ignored(home)
+                    Page.NOTES -> Notes(home)
                     Page.ALERTS -> AlertSettings(home)
                 }
             }
@@ -105,6 +106,9 @@ private fun Main(home: HomeActivity) {
     val me = home.chat.me
     var showLog by remember { mutableStateOf(false) }
     var float by remember { mutableStateOf(home.floatOnLeave) }
+    var listen by remember { mutableStateOf(home.listenOnLeave) }
+    var sleeping by remember { mutableStateOf(false) }
+    if (sleeping) SleepDialog(home) { sleeping = false }
 
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(enabled = me != null) { home.page = Page.PROFILE }.padding(4.dp),
@@ -132,6 +136,12 @@ private fun Main(home: HomeActivity) {
             float = it
             home.floatOnLeave = it
         }
+        Toggle("Keep the sound on", "With the screen off, or when the video isn't floating", listen) {
+            listen = it
+            home.listenOnLeave = it
+        }
+        val left = secondsUntil(home.sleepAt)
+        Item("Sleep timer", if (home.sleepAt > 0) "Stops the video in ${(left + 59) / 60} min" else "Off") { sleeping = true }
     }
     Group {
         Item("Website view", "The full site, with your scripts") { home.openWebsite() }
@@ -287,6 +297,7 @@ private fun ChatSettings(home: HomeActivity) {
         Toggle("Star out bad words", null, s.censor) { s.censor = it }
         Toggle("Hide mentions of ignored people", null, s.hideMentionsOfIgnored) { s.hideMentionsOfIgnored = it }
         Item("Ignored people", home.chat.ignored.size.let { if (it == 0) "None" else "$it" }) { home.page = Page.IGNORED }
+        Item("Notes on people", s.tags.size.let { if (it == 0) "None" else "$it" }) { home.page = Page.NOTES }
     }
     Group {
         Toggle("Highlight messages with my name", null, s.highlightMe) { s.highlightMe = it }
@@ -310,6 +321,29 @@ private fun Ignored(home: HomeActivity) {
     val chat = home.chat
     Text("You won't see messages or whispers from these people on this phone.", color = Look.quiet, fontSize = 14.sp)
     NameList("Add a person", chat.ignored, { chat.ignore(it, true) }) { chat.ignore(it, false) }
+}
+
+@Composable
+private fun Notes(home: HomeActivity) {
+    Text(
+        "Only you see these. They start with your tags from the site. To add one, tap someone's name in chat. Changes stay on this phone.",
+        color = Look.quiet, fontSize = 14.sp,
+    )
+    val tags = home.settings.tags
+    if (tags.isNotEmpty()) Group {
+        tags.forEach { (nick, tag) ->
+            Row(
+                Modifier.fillMaxWidth().clickable { home.chat.openCard(nick) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(12.dp).background(tag.paint, CircleShape))
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text(nick, fontSize = 16.sp)
+                    if (tag.note.isNotEmpty()) Text(tag.note, color = Look.quiet, fontSize = 13.sp)
+                }
+            }
+        }
+    }
 }
 
 @Composable

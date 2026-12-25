@@ -28,6 +28,9 @@ class App : Application() {
     /** The main screen while it exists. Replies from alerts are sent through it. */
     var home: WeakReference<HomeActivity>? = null
 
+    /** True while Website view is on screen. Its own chat is showing then. */
+    var website = false
+
     /** True while only the floating video shows. Alerts still appear then. */
     @Volatile
     var floating = false

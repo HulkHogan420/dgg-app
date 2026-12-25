@@ -8,6 +8,17 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import kotlin.reflect.KProperty
 
+/** Your own colour and note for someone. Only you see it. */
+class Tag(val color: String, val note: String) {
+    companion object {
+        /** The site's colours. */
+        val colors = linkedMapOf(
+            "green" to 0xFF4CAF50, "yellow" to 0xFFFFEB3B, "orange" to 0xFFFF9800, "red" to 0xFFF44336, "purple" to 0xFF9C5BD6,
+            "blue" to 0xFF3F7BF5, "sky" to 0xFF4FC3F7, "lime" to 0xFFB6E34B, "pink" to 0xFFF48FB1, "black" to 0xFF6B7280,
+        )
+    }
+}
+
 /**
  * Chat settings. Each one follows your setting on the site until you change it here. Changes stay
  * on this phone and are never sent to the site. Names match the site's own.
@@ -15,6 +26,32 @@ import kotlin.reflect.KProperty
 class Settings(context: Context, private val changed: () -> Unit) {
     private val prefs = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
     private var site by mutableStateOf<Map<String, Any?>>(emptyMap())
+
+    /** Notes written here. Kept apart from the settings, so "use my settings from the site" doesn't erase them. */
+    private val tagPrefs = context.getSharedPreferences("tags", Context.MODE_PRIVATE)
+
+    /** By lower case name. */
+    var tags by mutableStateOf(readTags())
+        private set
+
+    private fun readTags(): Map<String, Tag> {
+        fun pairs(name: String) = (site[name] as? JSONArray)?.let { all ->
+            (0 until all.length()).mapNotNull(all::optJSONArray).associate { it.optString(0).lowercase() to it.optString(1) }
+        }.orEmpty()
+        val notes = pairs("taggednotes")
+        val found = pairs("taggednicks").mapValuesTo(sortedMapOf()) { (nick, color) -> Tag(color, notes[nick].orEmpty()) }
+        for ((nick, value) in tagPrefs.all) {
+            val text = value as? String ?: continue
+            // Empty means removed here, though the site still has it.
+            if (text.isEmpty()) found.remove(nick) else found[nick] = Tag(text.substringBefore(' '), text.substringAfter(' ', ""))
+        }
+        return found
+    }
+
+    fun setTag(nick: String, tag: Tag?) {
+        tagPrefs.edit().putString(nick.lowercase(), if (tag == null) "" else "${tag.color} ${tag.note}").apply()
+        tags = readTags()
+    }
 
     /** Goes up with every change, so the screens redraw. */
     private var version by mutableIntStateOf(0)
@@ -54,6 +91,7 @@ class Settings(context: Context, private val changed: () -> Unit) {
         val found = HashMap<String, Any?>()
         if (list != null) for (i in 0 until list.length()) list.optJSONArray(i)?.let { found[it.optString(0)] = it.opt(1) }
         site = found
+        tags = readTags()
         changed()
     }
 

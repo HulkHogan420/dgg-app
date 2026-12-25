@@ -26,7 +26,11 @@ class Person(
 sealed interface Token
 data class Words(val text: String) : Token
 data class EmoteToken(val name: String) : Token
-data class LinkToken(val text: String, val url: String, val warn: Boolean) : Token
+/** [stream] is its short address if the app can play it. */
+data class LinkToken(val text: String, val url: String, val warn: Boolean, val stream: String?) : Token
+
+/** Someone's name. If not [sure], it may be an ordinary word, so it looks like one. */
+data class NameToken(val text: String, val nick: String, val sure: Boolean) : Token
 data class StreamToken(val hash: String) : Token
 
 sealed interface Row {
@@ -64,7 +68,7 @@ data class EventRow(
 class Pinned(val id: String, val nick: String, val tokens: List<Token>)
 
 class Poll(
-    val question: String, val options: List<String>, val by: String, val weighted: Boolean,
+    val id: String, val question: String, val options: List<String>, val by: String, val weighted: Boolean,
     val length: Long, val endsAt: Long, hidden: Boolean, votes: List<Int>, total: Int, myVote: Int, canVote: Boolean,
 ) {
     /** The site hides the votes of some polls until the end. */
@@ -140,7 +144,18 @@ class Chat(private val home: HomeActivity) {
     private val seen = LinkedHashSet<String>()
     private var inHistory = false
     private var lastSent = ""
-    private var hiddenPin = ""
+
+    /** Closed with the X. Remembered, because the site sends them again. */
+    private var hiddenPin: String
+        get() = home.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("hiddenPin", "").orEmpty()
+        set(value) = home.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("hiddenPin", value).apply()
+    private var closedPoll = ""
+
+    /** What people said, for searching. Goes back further than the list on screen. */
+    private val said = ArrayDeque<MessageRow>()
+
+    /** What you are searching for. Null while not searching. */
+    var search by mutableStateOf<String?>(null)
     private var spotlights = HashMap<String, String>()
     private var whisperedLast: Pair<String, String>? = null
     private var replyTo: String? = null
@@ -297,7 +312,9 @@ class Chat(private val home: HomeActivity) {
 
     private fun by(nick: String) = if (nick.isEmpty() || nick.equals("System", true)) "" else " by $nick"
     private fun isMe(nick: String) = me?.nick.equals(nick, ignoreCase = true)
-    private val alertsWanted get() = !inHistory && (!home.visible || home.floating)
+
+    /** Website view shows chat too, so while you look at that there is nothing to tell. */
+    private val alertsWanted get() = !inHistory && (!home.visible || home.floating) && (!app.website || app.floating)
 
     private fun person(json: JSONObject): Person {
         fun strings(name: String) = json.optJSONArray(name)?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
@@ -329,6 +346,15 @@ class Chat(private val home: HomeActivity) {
         val action = raw.startsWith("/me ")
         val text = if (action) raw.drop(4) else raw
         if (isIgnored(person.nick) || !isMe(person.nick) && hidesText(text)) return
+        val aboutMe = isAboutMe(person, text)
+        val fromFavorite = isFavorite(person)
+        val green = text.startsWith(">") && (person.isSubscriber || person.isModerator)
+        val row = MessageRow(
+            nextKey++, person, text, time, tokens(text, person),
+            aboutMe || fromFavorite, green, action,
+        )
+        said += row
+        if (said.size > 3000) said.removeFirst()
         val last = rows.lastOrNull()
         val emote = assets.emotes[text]?.takeIf { canUse(person, it) }
         if (emote != null) {
@@ -341,13 +367,6 @@ class Chat(private val home: HomeActivity) {
                 return
             }
         }
-        val aboutMe = isAboutMe(person, text)
-        val fromFavorite = isFavorite(person)
-        val green = text.startsWith(">") && (person.isSubscriber || person.isModerator)
-        val row = MessageRow(
-            nextKey++, person, text, time, tokens(text, person),
-            aboutMe || fromFavorite, green, action,
-        )
         add(if (spotlights.isEmpty()) row else row.copy(spotlight = spotlights[row.hash()]))
         if (!aboutMe && !fromFavorite) return
         if (aboutMe && !inHistory) inbox.mentioned(person.nick, text, time)
@@ -377,12 +396,21 @@ class Chat(private val home: HomeActivity) {
             val emote = assets.emotes[word]
             when {
                 emote != null && (person == null || canUse(person, emote)) -> { flush(); result += EmoteToken(word) }
-                streamLink.matches(word) -> { flush(); result += StreamToken(word) }
-                webLink.matches(word) -> {
-                    flush()
-                    result += LinkToken(word, if (word.startsWith("http", true)) word else "https://$word", warn)
+                else -> {
+                    var from = 0
+                    for (found in Finder.links(word, warn)) {
+                        words.append(word, from, found.start)
+                        flush()
+                        result += found.token
+                        from = found.end
+                    }
+                    if (from == 0) Finder.name(word, nicks)?.let {
+                        flush()
+                        result += it
+                        from = it.text.length
+                    }
+                    words.append(word, from, word.length)
                 }
-                else -> words.append(word)
             }
         }
         flush()
@@ -409,6 +437,7 @@ class Chat(private val home: HomeActivity) {
 
     /** Muted and banned people's messages are folded away. Tapping one shows it. */
     private fun hide(nick: String) {
+        if (settings.removed != Settings.KEEP) said.removeAll { it.person.nick.equals(nick, true) }
         when (settings.removed) {
             Settings.REMOVE -> rows.removeAll { it is MessageRow && it.person.nick.equals(nick, true) }
             Settings.FOLD -> changeMessages { if (it.person.nick.equals(nick, true)) it.copy(removed = true) else it }
@@ -423,12 +452,21 @@ class Chat(private val home: HomeActivity) {
     private fun pin(json: JSONObject) {
         val id = json.optString("uuid")
         val text = json.optString("data")
-        pinned = if (text.isEmpty() || id == hiddenPin) null else Pinned(id, json.optString("nick"), tokens(text, null))
+        pinned = if (text.isEmpty() || id.isNotEmpty() && id == hiddenPin) null else Pinned(id, json.optString("nick"), tokens(text, null))
     }
 
     fun hidePin() {
         hiddenPin = pinned?.id.orEmpty()
         pinned = null
+    }
+
+    /** Newest first. */
+    fun find(text: String): List<Mention> {
+        val wanted = text.trim().removePrefix("@")
+        if (wanted.isEmpty()) return emptyList()
+        return said.asReversed().asSequence()
+            .filter { (it.text.contains(wanted, true) || it.person.nick.contains(wanted, true)) && !hides(it.person.nick, it.text) }
+            .take(200).map { Mention(it.person.nick, it.text, it.time, it.tokens) }.toList()
     }
 
     private fun rememberSpotlight(json: JSONObject) {
@@ -506,12 +544,13 @@ class Chat(private val home: HomeActivity) {
         val length = json.optLong("time")
         // Compare the site's clock with itself, as this phone's may differ.
         val passed = (timeOf(json.opt("now")) - timeOf(json.opt("start"))).coerceIn(0, length)
+        val id = "${json.opt("start")} ${json.optString("question")}"
         poll = Poll(
-            json.optString("question"), options, json.optString("nick"), json.optBoolean("weighted"),
+            id, json.optString("question"), options, json.optString("nick"), json.optBoolean("weighted"),
             length, System.currentTimeMillis() + length - passed, json.optBoolean("hidden"),
             options.indices.map { totals?.optInt(it) ?: 0 }, json.optInt("totalvotes"),
             json.optInt("myvote").coerceAtLeast(0), json.optBoolean("canvote", true),
-        )
+        ).also { it.closed = id == closedPoll }
     }
 
     private fun endPoll(json: JSONObject) {
@@ -527,6 +566,11 @@ class Chat(private val home: HomeActivity) {
         val result = if (winner < 0) "" else " “${poll.options[winner]}” won with ${poll.percent(winner).roundToInt()}% of ${poll.total} votes."
         notice("Poll ended: ${poll.question}$result")
         mainHandler.postDelayed({ if (this.poll === poll) this.poll = null }, 12_000)
+    }
+
+    fun closePoll(poll: Poll) {
+        poll.closed = true
+        closedPoll = poll.id
     }
 
     /** [option] is counted from 1. */
@@ -561,6 +605,9 @@ class Chat(private val home: HomeActivity) {
     }
 
     val ignored get() = (ignoredHere + ignoredOnSite).filter(::isIgnored).sorted()
+
+    /** For the lists of whispers and mentions. */
+    fun hides(nick: String, text: String) = isIgnored(nick) || !isMe(nick) && hidesText(text)
 
     private fun hidesText(text: String) = settings.hideNsfw && nsfw.containsMatchIn(text) ||
         settings.hideNsfl && nsfl.containsMatchIn(text) ||
@@ -747,6 +794,26 @@ class Chat(private val home: HomeActivity) {
         draft = ""
     }
 
+    /** The site's way of writing it: a name, then maybe a colour, then maybe a note. */
+    private fun tag(nick: String?, rest: String): Boolean {
+        if (nick == null) {
+            home.tab = HomeActivity.YOU
+            home.page = Page.NOTES
+            return true
+        }
+        val wrong = if (!Regex("""\w{3,20}""").matches(nick)) "Write it like this: /tag name green a note" else if (isMe(nick)) "You can't tag yourself." else null
+        if (wrong != null) {
+            problem(wrong)
+            return false
+        }
+        val old = settings.tags[nick.lowercase()]
+        val color = rest.substringBefore(' ').lowercase().takeIf { it in Tag.colors }
+        val note = (if (color == null) rest else rest.substringAfter(' ', "")).trim()
+        settings.setTag(nick, Tag(color ?: old?.color ?: Tag.colors.keys.random(), note.ifEmpty { old?.note.orEmpty() }.take(100)))
+        notice("Saved your note on $nick.", about = nick)
+        return true
+    }
+
     /** True if it is done and the box can be emptied. */
     private fun command(parts: List<String>): Boolean {
         val name = parts[0].lowercase()
@@ -778,9 +845,18 @@ class Chat(private val home: HomeActivity) {
                 inbox.showMentions = true
             }
             "baninfo" -> banInfo()
-            "showpoll", "showvote" -> if (poll == null) notice("There is no poll right now.") else poll?.closed = false
+            "showpoll", "showvote" -> if (poll == null) notice("There is no poll right now.") else {
+                closedPoll = ""
+                poll?.closed = false
+            }
+            "find", "search" -> search = parts.drop(1).joinToString(" ")
+            "tag" -> return tag(who, parts.getOrNull(2).orEmpty())
+            "untag" -> if (who == null) problem("Write it like this: /untag name") else {
+                settings.setTag(who, null)
+                notice("Removed your note on $who.")
+            }
             "help" -> notice(
-                "/w name message, /r, /me, /ignore name, /unignore name, /stalk name, /mentions, /showpoll, /baninfo. " +
+                "/w name message, /r, /me, /ignore name, /unignore name, /stalk name, /mentions, /find word, /tag name note, /untag name, /showpoll, /baninfo. " +
                     "Other commands work in You > Website view.",
             )
             else -> {
@@ -796,8 +872,6 @@ class Chat(private val home: HomeActivity) {
         private val nsfw = Regex("""\bNSFW\b""", RegexOption.IGNORE_CASE)
         private val nsfl = Regex("""\bNSFL\b""", RegexOption.IGNORE_CASE)
         private val quiet = setOf("ERR", "PRIVMSGSENT", "VOTECOUNTED", "VOTECAST")
-        private val streamLink = Regex("""#[a-z][a-z-]*/[\w?=/-]+""")
-        private val webLink = Regex("""(https?://\S+|(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|gg|tv|io|co|gov|edu|news|be|me|dev|uk|ca|eu)(/\S*)?)""", RegexOption.IGNORE_CASE)
 
         /** Such as "10 minutes" or "2 days". */
         fun span(seconds: Long): String {

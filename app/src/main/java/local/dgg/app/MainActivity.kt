@@ -79,6 +79,13 @@ class MainActivity : Activity() {
 
     /** Players the app paused when it left the screen, to start again on return. */
     private val pausedByApp = HashSet<GeckoSession>()
+    /** Players paused for another app's sound, such as a call. */
+    private val silenced = ArrayList<GeckoSession>()
+    private val turns = Turns(this, {
+        silenced.clear()
+        silenced += playing
+        silenced.forEach { players[it]?.pause() }
+    }) { silenced.forEach { players[it]?.play() } }
     private val app get() = application as App
     private val visible get() = app.onScreen
     private var reloadWhenVisible = false
@@ -110,6 +117,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         app.screens++
+        app.website = true
         if (reloadWhenVisible) {
             reloadWhenVisible = false
             openMain(Links.HOME)
@@ -122,6 +130,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         app.screens--
+        app.website = false
         // Chat may stay connected in the background, but the video shouldn't keep playing.
         playing.toList().forEach(::pauseForNow)
         (listOf(mainSession) + popups).forEach { it.setActive(false) }
@@ -140,6 +149,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         unregisterReceiver(pipButton)
+        turns.close()
         files.cleanUp()
         mainView.releaseSession()
         popupView.releaseSession()
@@ -386,7 +396,7 @@ class MainActivity : Activity() {
             players[session] = mediaSession
             setPlaying(session, true)
             // A page that reloads in the background may start its video by itself.
-            if (!visible) pauseForNow(session)
+            if (!visible) pauseForNow(session) else turns.started()
         }
 
         override fun onPause(session: GeckoSession, mediaSession: MediaSession) = setPlaying(session, false)
@@ -405,6 +415,7 @@ class MainActivity : Activity() {
 
     private fun setPlaying(session: GeckoSession, on: Boolean) {
         if (on) playing += session else playing -= session
+        if (playing.isEmpty()) turns.stopped()
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         if (playing.isEmpty()) window.clearFlags(flag) else window.addFlags(flag)
         if (session == mainSession) updatePip()

@@ -37,12 +37,14 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,6 +59,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -92,6 +98,7 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
     var picking by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<MessageRow?>(null) }
 
+    chat.search?.let { return SearchScreen(home, it) }
     Column(Modifier.fillMaxSize()) {
         if (showTitle) NowPlaying(home)
         val poll = chat.poll?.takeIf { !it.closed && !(typing && short) }
@@ -116,7 +123,8 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
 @Composable
 private fun NowPlaying(home: HomeActivity) {
     val streams = home.streams
-    val other = streams.named(streams.current)
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) SleepDialog(home) { choosing = false }
     Row(
         Modifier.fillMaxWidth().background(Look.bar).padding(start = 14.dp, end = 4.dp).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -124,7 +132,7 @@ private fun NowPlaying(home: HomeActivity) {
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             val own = streams.current.isEmpty()
             Text(
-                if (own) streams.title.ifEmpty { "Destiny" } else other?.name ?: streams.current.substringAfter('/'),
+                streams.nowPlaying,
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -133,6 +141,10 @@ private fun NowPlaying(home: HomeActivity) {
                 val state = if (own && streams.live.isEmpty()) "Offline · " else ""
                 Text(state + people, color = Look.quiet, fontSize = 12.sp)
             }
+        }
+        IconButton(onClick = { home.chat.search = "" }) { Icon(painterResource(R.drawable.ic_search), "Search chat", tint = Look.quiet) }
+        IconButton(onClick = { choosing = true }) {
+            Icon(painterResource(R.drawable.ic_moon), "Sleep timer", Modifier.size(20.dp), tint = if (home.sleepAt > 0) Look.accent else Look.quiet)
         }
         if (streams.current.isNotEmpty()) {
             IconButton(onClick = { home.watch("") }) {
@@ -162,6 +174,67 @@ private fun PinnedBar(home: HomeActivity, pinned: Pinned) {
         )
         IconButton(onClick = home.chat::hidePin) {
             Icon(painterResource(R.drawable.ic_close), "Hide pinned message", Modifier.size(18.dp), tint = Look.quiet)
+        }
+    }
+}
+
+/** Stops the video after a while, for falling asleep to. */
+@Composable
+fun SleepDialog(home: HomeActivity, close: () -> Unit) {
+    val left = secondsUntil(home.sleepAt)
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Sleep timer") },
+        text = {
+            Column {
+                Text(if (home.sleepAt > 0) "Stops in ${left / 60}:%02d".format(left % 60) else "Stop the video after:", color = Look.quiet)
+                listOf(15, 30, 60, 90).forEach { minutes ->
+                    Text(
+                        "$minutes minutes",
+                        Modifier.fillMaxWidth().clickable { home.sleepIn(minutes * 60_000L); close() }.padding(vertical = 14.dp), fontSize = 16.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = { if (home.sleepAt > 0) TextButton({ home.stopSleepTimer(); close() }) { Text("Turn off") } },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun SearchScreen(home: HomeActivity, text: String) {
+    val chat = home.chat
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    // Looks again when something new was said, or someone was ignored.
+    val found = remember(text, chat.rows.lastOrNull()?.key, chat.ignored) { chat.find(text) }
+    val person = chat.nicks[text.trim().removePrefix("@").lowercase()]
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().background(Look.bar), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ chat.search = null }) { Icon(painterResource(R.drawable.ic_back), "Back to chat", tint = Look.quiet) }
+            BasicTextField(
+                value = text, onValueChange = { chat.search = it }, singleLine = true,
+                modifier = Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(focus),
+                textStyle = TextStyle(color = Look.text, fontSize = 16.sp), cursorBrush = SolidColor(Look.accent),
+                decorationBox = { inner ->
+                    Box {
+                        if (text.isEmpty()) Text("Find a word or a person", color = Look.quiet, fontSize = 16.sp)
+                        inner()
+                    }
+                },
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 6.dp)) {
+            if (person != null) item {
+                Text("About $person", Modifier.fillMaxWidth().clickable { chat.openCard(person) }.padding(vertical = 12.dp), color = Look.accent, fontSize = 16.sp)
+            }
+            items(found.size) { SaidRow(home, found[it], showNick = true) }
+            if (found.isEmpty()) item {
+                Text(
+                    if (text.isBlank()) "Searches what was said since the app connected." else "Nothing found since the app connected.",
+                    Modifier.padding(vertical = 12.dp), color = Look.quiet, fontSize = 14.sp,
+                )
+            }
         }
     }
 }
@@ -228,6 +301,7 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
             val focus = home.chat.focus
             val dim = focus != null && !row.person.nick.equals(focus, true) &&
                 !(home.settings.focusMentions && row.text.contains(focus, true))
+            val tag = home.settings.tags[row.person.nick.lowercase()]
             SwipeToReply({ home.chat.mention(row.person.nick) }) {
                 Column(
                     side.background(
@@ -238,6 +312,7 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
                         },
                     )
                         .alpha(if (dim) 0.35f else 1f)
+                        .drawBehind { if (tag != null) drawRect(tag.paint, size = Size(4.dp.toPx(), size.height)) }
                         .combinedClickable(onLongClick = { choose(row) }) { if (row.removed) home.chat.reveal(row) }
                         .padding(horizontal = 14.dp, vertical = 3.dp),
                 ) {
@@ -343,10 +418,17 @@ fun rich(
                                 appendInlineContent(id, token.name)
                             }
                         }
-                        is LinkToken -> withLink(link(if (token.warn) Look.red else Look.accent) { home.openLink(token.url) }) {
-                            append(if (fullLinks || token.text.length <= 90) token.text else token.text.take(40) + "…" + token.text.takeLast(40))
+                        is NameToken -> withLink(link(Color.Unspecified, bold = token.sure) { home.chat.openCard(token.nick) }) { append(token.text) }
+                        is LinkToken -> {
+                            withLink(link(if (token.warn) Look.red else Look.accent) { home.openLink(token.url) }) {
+                                append(if (fullLinks || token.text.length <= 90) token.text else token.text.take(40) + "…" + token.text.takeLast(40))
+                            }
+                            if (token.stream != null) {
+                                append(' ')
+                                withLink(link(Look.mint, bold = true) { home.play(token.stream) }) { append("\u25B6\uFE0E Play") }
+                            }
                         }
-                        is StreamToken -> withLink(link(Color(0xFF54D6B0)) { home.watch(token.hash) }) { append(token.hash) }
+                        is StreamToken -> withLink(link(Color(0xFF54D6B0)) { home.play(token.hash) }) { append(token.hash) }
                     }
                 }
             }

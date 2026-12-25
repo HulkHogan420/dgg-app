@@ -91,7 +91,7 @@ class Demo : BroadcastReceiver() {
                 ReplyReceiver().onReceive(home, intent)
             }
             "alertson", "alertsoff" -> home.app.alerts.let { it.liveOn = what == "alertson"; it.chatOn = what == "alertson" }
-            "pagemain", "pagechat", "pagealerts", "pageprofile", "pagewords", "pageignored" -> {
+            "pagemain", "pagechat", "pagealerts", "pageprofile", "pagewords", "pageignored", "pagenotes" -> {
                 home.tab = HomeActivity.YOU
                 home.page = Page.valueOf(what.removePrefix("page").uppercase())
             }
@@ -138,6 +138,54 @@ class Demo : BroadcastReceiver() {
                 Log.i("Demo", "resend: '$first' '$second' '${home.chat.draft}'")
                 home.chat.draft = ""
             }
+            "words" -> {
+                home.chat.handle("NAMES", """{"nicks":["DemoNice","demopal","The"]}""")
+                fun show(text: String) = home.chat.tokens(text, null).joinToString("") {
+                    when (it) { is Words -> it.text; is LinkToken -> "<${it.url}|${it.stream}>"; is StreamToken -> "<${it.hash}>"; is NameToken -> "[${it.nick}]"; is EmoteToken -> it.name }
+                }
+                val tests = listOf(
+                    "see https://example.com/a. ok" to "see <https://example.com/a|null>. ok", "(https://example.com/a)" to "(<https://example.com/a|null>)",
+                    "https://en.wikipedia.org/wiki/A_(b)" to "<https://en.wikipedia.org/wiki/A_(b)|null>", "example.ai, example.app/x!" to "<https://example.ai|null>, <https://example.app/x|null>!",
+                    "wait...what 1.5 v2.0 me@example.com etc." to "wait...what 1.5 v2.0 me@example.com etc.", "https://youtu.be/dPmLveKE_wY?si=abc" to "<https://youtu.be/dPmLveKE_wY?si=abc|#youtube/dPmLveKE_wY>",
+                    "\"twitch.tv/xqc\"" to "\"<https://twitch.tv/xqc|#twitch/xqc>\"", "#kick/xqc, hi" to "<#kick/xqc>, hi", "https:// #1 a:b" to "https:// #1 a:b",
+                    "hey DemoNice, @Someone the demopal" to "hey [DemoNice], [Someone] the [demopal]", "demopal's kick.com/xqc" to "[demopal]'s <https://kick.com/xqc|#kick/xqc>",
+                )
+                tests.forEach { (text, right) -> show(text).let { if (it != right) Log.i("Demo", "words WRONG: $text gave $it") } }
+                Log.i("Demo", "words done ${tests.size}")
+                val live = listOf(
+                    LiveCheck.isNew(100_000, 0, 0, false, 100_100) to true, LiveCheck.isNew(118_000, 100_000, 117_500, false, 118_100) to false,
+                    LiveCheck.isNew(100_000, 100_000, 100_100, true, 130_000) to false, LiveCheck.isNew(190_000, 100_000, 117_500, false, 190_100) to true,
+                    LiveCheck.isNew(null, 0, 100_000, false, 100_500) to false, LiveCheck.isNew(null, 0, 100_000, false, 110_000) to true,
+                )
+                Log.i("Demo", "golive ${live.count { it.first == it.second }}/${live.size}")
+            }
+            "links2" -> { say("DemoNice", "look (https://youtu.be/dPmLveKE_wY) and kick.com/xqc, @DemoPal and DemoNice."); say("DemoPal", "nothing here") }
+            "tag" -> for (c in listOf("/tag DemoNice sky helped me with a poll", "/tag DemoNice", "/tag DemoPal red", "/untag DemoPal")) {
+                home.chat.draft = c; home.chat.send()
+                Log.i("Demo", "$c -> " + home.settings.tags.map { "${it.key}:${it.value.color}:${it.value.note}" })
+            }
+            "untag" -> { home.chat.draft = "/untag DemoNice"; home.chat.send() }
+            "find" -> { home.tab = HomeActivity.WATCH; home.chat.search = "demonice" }
+            "nofind" -> home.chat.search = null
+            "sleepsoon" -> home.sleepIn(6000)
+            "pin" -> { send("PIN", "nick" to "DemoMod", "data" to "a pinned test", "uuid" to "demo-pin"); Log.i("Demo", "pin shown=${home.chat.pinned != null}") }
+            "hidepin" -> home.chat.hidePin()
+            "closepoll" -> { home.chat.poll?.let(home.chat::closePoll); home.chat.handle("CLOSE", ""); play(home, "poll"); Log.i("Demo", "poll closed=${home.chat.poll?.closed}") }
+            "ignorepal" -> { home.chat.draft = "/ignore DemoPal"; home.chat.send(); Log.i("Demo", "ignored: unread=${home.inbox.unread} hidden=${home.chat.hides("DemoPal", "")}") }
+            "unignorepal" -> { home.chat.draft = "/unignore DemoPal"; home.chat.send() }
+            // Behaves like another app's sound: a call for 3 seconds, or music that stays.
+            "call", "music" -> {
+                val audio = home.getSystemService(android.media.AudioManager::class.java)
+                val kind = if (what == "call") android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else android.media.AudioManager.AUDIOFOCUS_GAIN
+                val request = android.media.AudioFocusRequest.Builder(kind).setOnAudioFocusChangeListener({}, mainHandler).build()
+                Log.i("Demo", "$what asked: ${audio.requestAudioFocus(request)}")
+                mainHandler.postDelayed({ audio.abandonAudioFocusRequest(request) }, 3000)
+            }
+            "play" -> home.site.play()
+            "pause" -> home.site.pause()
+            "back" -> home.moveTaskToBack(true)
+            "playkick" -> home.play("#kick/xqc")
+            "sound" -> Log.i("Demo", "sound: playing=${home.site.playing} listening=${home.site.listening} visible=${home.visible} floating=${home.floating} sleep=${home.sleepAt > 0}")
             "pineapple" -> say("DemoNice", "I like pineapple", now)
             "login" -> home.chat.handle("ME", user("DemoMe").toString())
             "logout" -> home.chat.handle("ME", "null")
@@ -210,7 +258,7 @@ class Demo : BroadcastReceiver() {
                 "/userinfo" in path -> """{"success":true,"data":{"id":5,"nick":"DemoNice","features":["subscriber","flair13"],"createdDate":"2016-03-08T01:48:44+00:00",
                     "bio":"Just a test person.","gender":"nonbinary","age":"25-34","watching":{"platform":"kick","id":"xqc"}}}"""
                 "/stalk" in path -> """{"success":true,"data":{"nick":"DemoNice","lines":[{"timestamp":1798138800,"text":"an older message"}]}}"""
-                "/me/settings" in path -> """[["ignorenicks",["demoignored"]],["customhighlight",["pineapple"]]]""".takeUnless { settingsFail }
+                "/me/settings" in path -> """[["ignorenicks",["demoignored"]],["customhighlight",["pineapple"]],["taggednicks",[["demoold","green"]]],["taggednotes",[["demoold","from the site"]]]]""".takeUnless { settingsFail }
                 else -> """{"success":true}"""
             }
             mainHandler.postDelayed({ done(body) }, 300)

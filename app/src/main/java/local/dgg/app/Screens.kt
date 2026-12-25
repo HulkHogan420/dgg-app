@@ -106,6 +106,7 @@ fun HomeScreen(home: HomeActivity) {
         when {
             home.fullscreen -> home.site.exitFullscreen()
             home.panelHidden && home.resources.configuration.run { screenWidthDp > screenHeightDp } -> home.panelHidden = false
+            tab == HomeActivity.WATCH && home.chat.search != null -> home.chat.search = null
             tab == HomeActivity.WHISPERS && home.inbox.open != null -> home.inbox.closeThread()
             tab == HomeActivity.YOU && home.page != Page.MAIN -> home.page = home.page.parent
             tab != HomeActivity.WATCH -> home.tab = HomeActivity.WATCH
@@ -198,6 +199,7 @@ fun HomeScreen(home: HomeActivity) {
                         if (open == i) {
                             home.page = Page.MAIN
                             home.inbox.closeThread()
+                            home.chat.search = null
                         }
                         home.tab = i
                     }

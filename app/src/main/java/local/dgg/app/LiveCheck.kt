@@ -84,15 +84,12 @@ object LiveCheck {
         val last = prefs.getLong("startedAt", 0)
         // YouTube and Kick start seconds apart, so use whichever started first.
         val startedAt = streams.mapNotNull(::startOf).minOrNull()
-        val isNew = when {
-            streams.isEmpty() -> false
-            // A stream that drops and restarts quickly counts as the same one.
-            startedAt != null -> startedAt > last + SAME_STREAM_SECONDS
-            else -> !wasLive
-        }
+        val now = System.currentTimeMillis() / 1000
+        val isNew = streams.isNotEmpty() && isNew(startedAt, last, prefs.getLong("seenLive", last), wasLive, now)
         prefs.edit().apply {
             putInt("failures", 0)
             putBoolean("wasLive", streams.isNotEmpty())
+            if (streams.isNotEmpty()) putLong("seenLive", now)
             if (isNew && startedAt != null) putLong("startedAt", startedAt)
         }.apply()
 
@@ -102,6 +99,11 @@ object LiveCheck {
         app.alerts.showLive(title ?: "Tap to watch")
         EventLog.add("Go-live alert shown")
     }
+
+    /** A stream that drops and soon restarts is the same one, however long it had been going. Times are in seconds. */
+    fun isNew(startedAt: Long?, lastStart: Long, seenLive: Long, wasLive: Boolean, now: Long): Boolean =
+        if (startedAt != null) startedAt > maxOf(lastStart, seenLive) + SAME_STREAM_SECONDS
+        else !wasLive && now > seenLive + SAME_STREAM_SECONDS
 
     /** Finds anything marked live, whatever it is called, so new platforms count automatically. */
     private fun findLiveStreams(json: JSONObject): List<JSONObject> {

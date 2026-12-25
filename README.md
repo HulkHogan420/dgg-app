@@ -55,6 +55,11 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | People in chat | The number follows people joining and leaving | Pass, same as the site's own number |
 | Site settings can't be loaded | The last known ones stay in use | Pass with made-up settings |
 | Refused message, vote or reply | Only the refused text comes back; a failed reply while floating gives an alert | Pass with made-up errors |
+| Sound and other apps | Pauses for a call and carries on after. Pauses for other music and stays paused | Pass with stand-ins for a call and music |
+| Leaving the app without floating | Sound keeps playing, with play and pause on the lock screen. Closing the floating video stops it | Pass, in the background with the screen on |
+| Sleep timer | Stops the video, and it stays stopped on return | Pass |
+| Links in chat | Right address without the full stop or brackets, and a Play button where the app can show it | Pass |
+| Search, tappable names and notes | | Pass with made-up messages |
 | Send a message or whisper | It appears in chat | |
 | Log out, then log in | Login page closes itself and chat reconnects as you | |
 | Twitch | Tap a `#twitch/name` link in chat | |
@@ -103,7 +108,10 @@ that match every website.
 
 - Alerts need Android's permission. Turn one on in You > Alerts and choose Allow.
 - Chat settings start from the ones on the site. Changes in the app stay on the phone.
-- Coloured name tags, tag notes and favourite emotes from the site aren't in the app yet. Use Website view.
+- Notes on people start from your tags on the site. Changes in the app stay on the phone.
+- Favourite emotes from the site aren't in the app yet. Use Website view.
+- Search covers what was said since the app connected, up to 3,000 messages.
+- A stream that stops and starts again within 30 minutes counts as the same one, so there is no second alert.
 - Gifts, Donations, Subscription and editing your details open the site's own pages.
 - Ignoring someone in the app stays on the phone. It does not change your list on the site.
 - Opening a conversation marks it as read, as on the site.
@@ -111,7 +119,8 @@ that match every website.
 - Whisper and mention alerts need the app running in the background. Swiping it away, a force-stop
   or a reboot disconnects chat until you open the app again.
 - Go-live checks survive swiping away and reboots, but not a force-stop. Battery saver can delay them.
-- Video pauses when the app leaves the screen, unless it is floating.
+- With You > Keep the sound on turned off, video pauses when the app leaves the screen, unless it is floating.
+- Website view always pauses when it leaves the screen, unless it is floating.
 - The first stream after opening the app may need one tap on play before it can float.
 - Discord passkeys may not work. Use a password with an authenticator code.
 - In Website view, landscape hides the site menu and the row with Change Platform. DGG button > Show site controls
@@ -133,6 +142,8 @@ that match every website.
 - `SheetActivity.kt`: login, profile and other site pages that open on top
 - `MainActivity.kt`: Website view: popup pages, fullscreen, picture-in-picture, debug menu
 - `Extensions.kt`: Violentmonkey and the site helper
+- `Sound.kt`: taking turns with other apps' sound, and playing in the background
+- `Words.kt`: finds links and names in messages
 - `Alerts.kt`: notifications, their settings and replies
 - `LiveCheck.kt`: the 15-minute go-live check
 - `ChatService.kt`: keeps chat connected in the background

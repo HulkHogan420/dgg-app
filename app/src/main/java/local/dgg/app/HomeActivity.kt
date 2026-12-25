@@ -26,6 +26,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.mozilla.geckoview.StorageController
@@ -103,6 +104,8 @@ class HomeActivity : ComponentActivity() {
         super.onStart()
         visible = true
         app.screens++
+        // The phone may have slept through it.
+        if (sleepAt in 1..System.currentTimeMillis()) sleep.run()
         site.shown()
         inbox.seen()
         applyAlerts()
@@ -143,6 +146,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         unregisterReceiver(pipButton)
+        mainHandler.removeCallbacks(sleep)
         ChatService.stop(this)
         site.close()
         super.onDestroy()
@@ -151,6 +155,33 @@ class HomeActivity : ComponentActivity() {
     fun watch(hash: String) {
         streams.current = hash
         site.watch(hash)
+    }
+
+    /** Plays something tapped in chat or a whisper. */
+    fun play(hash: String) {
+        watch(hash)
+        chat.closeCard()
+        tab = WATCH
+    }
+
+    /** When the video stops by itself. 0 means it doesn't. */
+    var sleepAt by mutableLongStateOf(0)
+        private set
+    private val sleep: Runnable = Runnable {
+        stopSleepTimer()
+        EventLog.add("Sleep timer stopped the video")
+        if (site.listening) site.stopListening() else site.pause()
+    }
+
+    fun stopSleepTimer() {
+        mainHandler.removeCallbacks(sleep)
+        sleepAt = 0
+    }
+
+    fun sleepIn(time: Long) {
+        stopSleepTimer()
+        sleepAt = System.currentTimeMillis() + time
+        mainHandler.postDelayed(sleep, time)
     }
 
     fun openLogin() = login.launch(SheetActivity.intent(this, Links.LOGIN, login = true))
@@ -169,6 +200,11 @@ class HomeActivity : ComponentActivity() {
             prefs.edit().putBoolean("floatOnLeave", value).apply()
             updatePip()
         }
+
+    /** Keep the sound on with the screen off, or when the video isn't floating. */
+    var listenOnLeave: Boolean
+        get() = prefs.getBoolean("listenOnLeave", true)
+        set(value) = prefs.edit().putBoolean("listenOnLeave", value).apply()
 
     /** After an alert setting changed. */
     fun alertsChanged() {
@@ -261,6 +297,8 @@ class HomeActivity : ComponentActivity() {
         floating = isInPictureInPictureMode
         app.floating = isInPictureInPictureMode
         inbox.seen()
+        // Closed with its X, so it should stop. Turning the screen off doesn't come here.
+        if (!isInPictureInPictureMode && !visible) site.stopListening()
     }
 
     companion object {

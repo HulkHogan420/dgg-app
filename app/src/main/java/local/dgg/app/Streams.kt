@@ -52,6 +52,9 @@ class Streams(private val wentLive: () -> Unit) {
     /** Empty means Destiny's own stream. */
     var current by mutableStateOf("")
 
+    /** What to call the thing being watched. */
+    val nowPlaying get() = if (current.isEmpty()) title.ifEmpty { "Destiny" } else named(current)?.name ?: current.substringAfter('/')
+
     fun named(hash: String) = (listOfNotNull(hosting) + watched + videos + past).firstOrNull { it.hash == hash }
 
     fun handle(event: String, data: String) {

@@ -44,8 +44,11 @@ class Mention(val nick: String, val text: String, val time: Long, val tokens: Li
 class Inbox(private val home: HomeActivity) {
     private val chat get() = home.chat
 
-    var unread by mutableIntStateOf(0)
-        private set
+    /** As the site counts them. */
+    private var allUnread by mutableIntStateOf(0)
+
+    /** Without those from people you ignore, as far as the list is loaded. */
+    val unread get() = (allUnread - conversations.filter { chat.isIgnored(it.nick) }.sumOf { it.unread }).coerceAtLeast(0)
     val conversations = mutableStateListOf<Conversation>()
     var open by mutableStateOf<Talk?>(null)
         private set
@@ -81,7 +84,7 @@ class Inbox(private val home: HomeActivity) {
             if (account != null) open = null
             account = nick
             conversations.clear()
-            unread = 0
+            allUnread = 0
             mentions = null
             search = ""
         }
@@ -94,7 +97,7 @@ class Inbox(private val home: HomeActivity) {
 
     private fun countUnread() = home.link.fetch("/api/messages/unread-count") { body ->
         val count = objectOf(body)?.optJSONObject("data")?.optInt("count", -1) ?: -1
-        if (count >= 0) unread = count
+        if (count >= 0) allUnread = count
     }
 
     // ---- The list -------------------------------------------------------------------------
@@ -204,7 +207,7 @@ class Inbox(private val home: HomeActivity) {
 
     private fun markRead(nick: String) {
         val count = conversations.firstOrNull { it.nick.equals(nick, true) }?.unread ?: 0
-        unread = (unread - count).coerceAtLeast(0)
+        allUnread = (allUnread - count).coerceAtLeast(0)
         if (count > 0) update(nick, { it.copy(unread = 0) }, toTop = false)
         // Without an up to date list, only the site knows how many there were.
         if (!listed || conversations.none { it.nick.equals(nick, true) }) countUnread()
@@ -221,7 +224,7 @@ class Inbox(private val home: HomeActivity) {
         if (read) {
             if (id.isNotEmpty() && id != "null") home.link.fetch("/api/messages/msg/${Uri.encode(id)}/open", post = true) {}
         } else {
-            unread++
+            allUnread++
         }
         update(nick, { Conversation(nick, text, time, false, if (read) 0 else it.unread + 1) }, toTop = true)
     }

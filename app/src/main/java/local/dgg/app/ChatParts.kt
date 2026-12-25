@@ -29,10 +29,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -200,7 +202,7 @@ fun PollCard(home: HomeActivity, poll: Poll, room: Dp) {
                 val time = if (poll.ended) "Ended" else if (left > 0) "${left / 60}:%02d left".format(left % 60) else "Ending…"
                 Text("$kind${poll.total} ${if (poll.total == 1) "vote" else "votes"} · $time", color = Look.quiet, fontSize = 13.sp)
             }
-            IconButton(onClick = { poll.closed = true }) {
+            IconButton(onClick = { home.chat.closePoll(poll) }) {
                 Icon(painterResource(R.drawable.ic_close), "Close poll", Modifier.size(18.dp), tint = Look.quiet)
             }
         }
@@ -262,6 +264,10 @@ fun UserCard(home: HomeActivity, card: Card) {
     val color = flairs.firstNotNullOfOrNull { it.color }?.let(::Color) ?: Look.text
     val isMe = card.nick.equals(chat.me?.nick, true)
 
+    var writing by remember { mutableStateOf(false) }
+    val tag = home.settings.tags[card.nick.lowercase()]
+    if (writing) NoteDialog(home, card.nick) { writing = false }
+
     ModalBottomSheet(chat::closeCard, sheetState = rememberModalBottomSheetState(), containerColor = Look.card) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -285,6 +291,16 @@ fun UserCard(home: HomeActivity, card: Card) {
                 text("gender")?.replaceFirstChar(Char::uppercase), text("age")?.let { if (it == "under-18") "Under 18" else it },
             ).joinToString(" · ")
             if (about.isNotEmpty()) Text(about, Modifier.padding(top = 10.dp), color = Look.quiet, fontSize = 14.sp)
+            if (tag != null) {
+                Row(
+                    Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Look.raised)
+                        .clickable { writing = true }.padding(12.dp, 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(12.dp).background(tag.paint, CircleShape))
+                    Text("  " + tag.note.ifEmpty { "Tagged, without a note" }, fontSize = 15.sp)
+                }
+            }
             text("bio")?.let { Text(it, Modifier.padding(top = 10.dp), fontSize = 15.sp) }
             details?.optJSONObject("watching")?.let { watching ->
                 val platform = watching.optString("platform")
@@ -328,6 +344,12 @@ fun UserCard(home: HomeActivity, card: Card) {
                     val ignored = chat.isIgnored(card.nick)
                     action(if (ignored) "Stop ignoring" else "Ignore") { chat.ignore(card.nick, !ignored) }
                 }
+                if (!isMe && tag == null) Text(
+                    "Add a note",
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(Look.accentDeep).clickable { writing = true }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    color = Look.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                )
                 action("Profile") { home.openSheet(Links.ROOT + "u/" + Uri.encode(card.nick)) }
             }
 
@@ -341,6 +363,46 @@ fun UserCard(home: HomeActivity, card: Card) {
             if (card.older == null && status != "Loading…" && chat.me != null) TextButton({ chat.loadOlder(card) }) { Text("Show older messages") }
         }
     }
+}
+
+val Tag.paint get() = Color(Tag.colors[color] ?: 0xFF6B7280)
+
+/** Your own colour and note for someone. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NoteDialog(home: HomeActivity, nick: String, close: () -> Unit) {
+    val old = remember { home.settings.tags[nick.lowercase()] }
+    var color by remember { mutableStateOf(old?.color ?: "green") }
+    var note by remember { mutableStateOf(old?.note.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Note on $nick") },
+        text = {
+            Column {
+                OutlinedTextField(note, { note = it.take(100) }, placeholder = { Text("Only you see this") }, maxLines = 3)
+                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tag.colors.forEach { (name, value) ->
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).background(if (name == color) Look.text else Color.Transparent)
+                                .clickable(onClickLabel = name) { color = name }.padding(4.dp).background(Color(value), CircleShape),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                home.settings.setTag(nick, Tag(color, note.replace('\n', ' ').trim()))
+                close()
+            }) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton({
+                if (old != null) home.settings.setTag(nick, null)
+                close()
+            }) { Text(if (old != null) "Remove" else "Cancel") }
+        },
+    )
 }
 
 /** Something a person said, with how long ago. */

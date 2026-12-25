@@ -49,6 +49,11 @@ class Site(
 
     var playing by mutableStateOf(false)
         private set
+
+    /** Only the sound plays on, with the screen off or behind other apps. */
+    var listening = false
+        private set
+    private val turns = Turns(activity, { player?.pause() }, { player?.play() })
     var fullscreen by mutableStateOf(false)
         private set
 
@@ -75,6 +80,9 @@ class Site(
 
     fun close() {
         app.nativeChat = false
+        turns.close()
+        listening = false
+        ListenService.stop()
         session.close()
     }
 
@@ -117,21 +125,64 @@ class Site(
     }
 
     fun togglePlay() {
-        val player = player ?: return
-        if (playing) player.pause() else player.play()
+        if (playing) pause() else play()
+    }
+
+    fun play() {
+        player?.play()
+    }
+
+    /** Pauses until you press play. */
+    fun pause() {
+        pausedByApp = false
+        turns.forget()
+        player?.pause()
     }
 
     fun exitFullscreen() = session.exitFullScreen()
 
     fun shown() {
         session.setActive(true)
+        if (listening) {
+            listening = false
+            session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+            ListenService.stop()
+            showPage()
+        }
         if (pausedByApp) player?.play()
         pausedByApp = false
     }
 
     fun hidden() {
+        // Another screen of the app, such as Website view, has its own sound.
+        if (playing && activity.listenOnLeave && !app.onScreen && ListenService.start(activity)) {
+            listening = true
+            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+            // The view would hide the page along with itself, and a hidden page can't start playing again.
+            view?.releaseSession()
+            session.setActive(false)
+            session.setActive(true)
+            return
+        }
         if (playing) pauseForNow()
         session.setActive(false)
+    }
+
+    /** Ends playing in the background. */
+    fun stopListening() {
+        if (!listening) return
+        listening = false
+        pause()
+        session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+        session.setActive(false)
+        ListenService.stop()
+        showPage()
+    }
+
+    /** Gives the page back to the view. */
+    private fun showPage() {
+        val view = view ?: return
+        if (session.isOpen && view.session !== session) view.setSession(session)
     }
 
     private fun pauseForNow() {
@@ -207,6 +258,8 @@ class Site(
     private fun recover(what: String) {
         EventLog.add("Video page $what")
         playing = false
+        turns.stopped()
+        ListenService.update()
         player = null
         port = null
         if (fullscreen) {
@@ -225,8 +278,8 @@ class Site(
         if (activity.isDestroyed || session.isOpen) return
         view?.releaseSession()
         session.open(app.runtime)
-        session.setActive(app.onScreen)
-        view?.setSession(session)
+        session.setActive(app.onScreen || listening)
+        if (!listening) view?.setSession(session)
         // Carry on with what was being watched.
         wanted = null
         session.loadUri(Links.HOME + activity.streams.current)
@@ -248,7 +301,11 @@ class Site(
         override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
             player = mediaSession
             playingChanged(true)
-            if (!activity.visible) pauseForNow()
+            when {
+                !activity.visible && !listening -> pauseForNow()
+                // Refused, such as during a call. On screen it was your own choice.
+                !turns.started() && !activity.visible -> pauseForNow()
+            }
         }
 
         override fun onPause(session: GeckoSession, mediaSession: MediaSession) = playingChanged(false)
@@ -262,7 +319,9 @@ class Site(
 
     private fun playingChanged(on: Boolean) {
         playing = on
+        if (!on) turns.stopped()
         activity.onPlayingChanged()
+        ListenService.update()
     }
 }
 

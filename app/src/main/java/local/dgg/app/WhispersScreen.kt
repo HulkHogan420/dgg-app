@@ -90,6 +90,7 @@ private fun Note(text: String, retry: (() -> Unit)? = null) = Column(
 @Composable
 private fun Conversations(home: HomeActivity) {
     val inbox = home.inbox
+    val shown = inbox.conversations.filter { !home.chat.isIgnored(it.nick) }
     LaunchedEffect(Unit) { inbox.shown() }
     BasicTextField(
         value = inbox.search, onValueChange = inbox::searchFor, singleLine = true,
@@ -105,15 +106,15 @@ private fun Conversations(home: HomeActivity) {
     )
     LazyColumn(Modifier.fillMaxSize()) {
         val name = inbox.search.trim()
-        if (Regex("""\w{3,20}""").matches(name) && inbox.conversations.none { it.nick.equals(name, true) }) {
+        if (Regex("""\w{3,20}""").matches(name) && shown.none { it.nick.equals(name, true) }) {
             item { Text("Whisper to $name", Modifier.fillMaxWidth().clickable { inbox.openWith(name) }.padding(18.dp, 14.dp), color = Look.accent, fontSize = 16.sp) }
         }
-        items(inbox.conversations, key = { it.nick.lowercase() }) { ConversationRow(it) { inbox.openWith(it.nick) } }
+        items(shown, key = { it.nick.lowercase() }) { ConversationRow(it) { inbox.openWith(it.nick) } }
         item {
             when {
                 inbox.failed -> Note("Couldn't load your whispers.") { inbox.load() }
                 inbox.loading -> Note("Loading…")
-                inbox.conversations.isEmpty() -> Note(if (name.isEmpty()) "No whispers yet." else "No conversations found.")
+                shown.isEmpty() && !inbox.more -> Note(if (name.isEmpty()) "No whispers yet." else "No conversations found.")
                 inbox.more -> TextButton({ inbox.load(older = true) }, Modifier.fillMaxWidth()) { Text("Load more") }
             }
         }
@@ -154,7 +155,7 @@ private fun ConversationRow(item: Conversation, open: () -> Unit) = Row(
 private fun Mentions(home: HomeActivity) {
     val inbox = home.inbox
     LaunchedEffect(Unit) { inbox.loadMentions() }
-    val mentions = inbox.mentions
+    val mentions = inbox.mentions?.filter { !home.chat.hides(it.nick, it.text) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 6.dp)) {
         inbox.mentionsError?.let { error -> item { Note(error, inbox::loadMentions) } }
         if (mentions == null) item { Note("Loading…") }
