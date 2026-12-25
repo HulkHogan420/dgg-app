@@ -1,8 +1,11 @@
 package local.dgg.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.BitmapDrawable
@@ -10,12 +13,15 @@ import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -27,7 +33,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 
 /** Small web helper for public files. Call from a background thread. */
 fun download(url: String): ByteArray {
@@ -42,10 +47,17 @@ fun download(url: String): ByteArray {
     }
 }
 
+/** The pictures of an animated PNG, put together, and when each one ends. */
+class Movie(val frames: List<Bitmap>, val ends: LongArray)
+
 /** A picture that may still be loading. [tick] changes when an animated one has a new frame. */
 class Picture {
     var drawable by mutableStateOf<Drawable?>(null)
+    var movie: Movie? = null
     var tick by mutableIntStateOf(0)
+
+    /** How many places on screen show it. */
+    var users = 0
 }
 
 /** Downloads pictures. Emotes and badges are kept, on the phone too. Stream pictures change, so only recent ones are. */
@@ -60,10 +72,12 @@ object Images {
     }
     private val workers = Executors.newFixedThreadPool(4)
 
+    /** Addresses of emotes this phone can't open. Their names are shown instead. */
+    val broken = mutableStateMapOf<String, Boolean>()
+
     /** Call on the main thread. */
     fun get(context: Context, url: String, keep: Boolean): Picture {
-        // If it fails, forget it, so it is tried again the next time it is needed.
-        if (keep) return kept.getOrPut(url) { Picture().also { fetch(context, url, true, it) { kept.remove(url) } } }
+        if (keep) return kept.getOrPut(url) { Picture().also { fetchKept(context, url, it) } }
         val now = SystemClock.elapsedRealtime()
         val entry = recent.getOrPut(url) { Recent(Picture(), -FRESH) }
         if (now - entry.loadedAt >= FRESH) {
@@ -74,21 +88,41 @@ object Images {
         return entry.picture
     }
 
+    private fun fetchKept(context: Context, url: String, picture: Picture) {
+        fetch(context, url, true, picture) {
+            // Tried again by itself while it is on screen, otherwise the next time it is needed.
+            if (picture.users > 0 && url !in broken) mainHandler.postDelayed({ fetchKept(context, url, picture) }, 10_000) else kept.remove(url)
+        }
+    }
+
     private fun fetch(context: Context, url: String, keep: Boolean, picture: Picture, failed: () -> Unit) {
         val folder = File(context.applicationContext.cacheDir, "pictures")
         workers.execute {
-            val drawable = try {
-                decode(load(folder, url, keep))
+            val bytes = try {
+                load(folder, url, keep)
             } catch (e: Exception) {
                 mainHandler.post(failed)
                 return@execute
             }
-            mainHandler.post { show(picture, drawable) }
+            try {
+                val movie = if (keep) movie(bytes) else null
+                val drawable = movie?.let { BitmapDrawable(context.resources, it.frames[0]) } ?: decode(bytes)
+                mainHandler.post { show(picture, drawable, movie) }
+            } catch (e: Exception) {
+                // Maybe it was only saved badly, so it is fetched again next time the app opens.
+                if (keep) file(folder, url).delete()
+                mainHandler.post {
+                    if (keep) broken[url] = true
+                    failed()
+                }
+            }
         }
     }
 
+    private fun file(folder: File, url: String) = File(folder, url.substringAfterLast('/').filter { it.isLetterOrDigit() || it in ".-_" })
+
     private fun load(folder: File, url: String, keep: Boolean): ByteArray {
-        val file = File(folder, url.substringAfterLast('/').filter { it.isLetterOrDigit() || it in ".-_" })
+        val file = file(folder, url)
         if (keep && file.exists()) return file.readBytes()
         val bytes = download(url)
         if (keep) {
@@ -103,7 +137,38 @@ object Images {
     private fun decode(bytes: ByteArray): Drawable =
         ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
 
-    private fun show(picture: Picture, drawable: Drawable) {
+    private fun movie(bytes: ByteArray): Movie? {
+        val file = Apng.read(bytes) ?: return null
+        var now = Bitmap.createBitmap(file.width, file.height, Bitmap.Config.ARGB_8888)
+        val frames = ArrayList<Bitmap>()
+        val ends = LongArray(file.parts.size)
+        var time = 0L
+        file.parts.forEachIndexed { i, part ->
+            // If one part is damaged, show the ordinary picture.
+            val piece = BitmapFactory.decodeByteArray(part.png, 0, part.png.size) ?: return null
+            val before = if (part.after == Apng.UNDO) now.copy(Bitmap.Config.ARGB_8888, true) else null
+            val canvas = android.graphics.Canvas(now)
+            fun clear() = canvas.withSave {
+                clipRect(part.x, part.y, part.x + part.width, part.y + part.height)
+                drawColor(0, PorterDuff.Mode.CLEAR)
+            }
+            if (!part.over) clear()
+            canvas.drawBitmap(piece, null, Rect(part.x, part.y, part.x + part.width, part.y + part.height), null)
+            frames += now.copy(Bitmap.Config.ARGB_8888, false)
+            if (part.after == Apng.CLEAR) clear() else if (before != null) now = before
+            time += part.millis
+            ends[i] = time
+        }
+        return Movie(frames, ends)
+    }
+
+    private inline fun android.graphics.Canvas.withSave(draw: android.graphics.Canvas.() -> Unit) {
+        val saved = save()
+        draw()
+        restoreToCount(saved)
+    }
+
+    private fun show(picture: Picture, drawable: Drawable, movie: Movie?) {
         if (drawable is AnimatedImageDrawable) {
             drawable.callback = object : Drawable.Callback {
                 override fun invalidateDrawable(who: Drawable) {
@@ -116,20 +181,19 @@ object Images {
 
                 override fun unscheduleDrawable(who: Drawable, what: Runnable) = mainHandler.removeCallbacks(what, who)
             }
-            // A few rounds, like the site. It starts again when the emote is next used.
-            drawable.repeatCount = 4
-            drawable.start()
         }
+        picture.movie = movie
         picture.drawable = drawable
     }
 }
 
-/** [frames] above 1 means the picture is a strip of frames side by side. Sizes are in site pixels. */
+/** If it is a [strip], the picture has several frames side by side. Sizes are in site pixels. */
 class Emote(
     val name: String,
     val url: String,
     val width: Int,
     val height: Int,
+    val strip: Boolean,
     val frames: Int,
     val frameMillis: Long,
     /** The frame it stops on. */
@@ -181,42 +245,15 @@ class Assets(private val context: Context) {
     }
 
     private fun parseEmotes(list: JSONArray, css: String): Map<String, Emote> {
-        val rules = HashMap<String, String>()
-        // Only the resting look counts, not what happens on hover or in special messages.
-        Regex("""\.emote\.([\w-]+)\s*\{([^}]*)\}""").findAll(css).forEach { match ->
-            val at = match.range.first
-            val line = css.lastIndexOf('\n', at) + 1
-            val alone = css.substring(line, at).isBlank()
-            var before = at
-            while (before > 0 && css[before - 1].isWhitespace()) before--
-            val afterRule = before > 0 && css[before - 1] == '}'
-            if (!alone && !afterRule) return@forEach
-            rules.merge(match.groupValues[1], match.groupValues[2]) { a, b -> "$a;$b" }
-        }
+        val rules = EmoteShape.rules(css)
         val result = LinkedHashMap<String, Emote>()
         eachOf(list) { json ->
             val image = json.getJSONArray("image").getJSONObject(0)
             val name = json.getString("prefix")
-            val rule = rules[name].orEmpty()
-            val fullWidth = image.getInt("width")
             val height = image.getInt("height")
-            val steps = Regex("""steps\((\d+)""").findAll(rule).maxOfOrNull { it.groupValues[1].toInt() } ?: 1
-            val shown = Regex("""(?:^|[;\s])width:\s*([\d.]+)px""").findAll(rule).lastOrNull()?.groupValues?.get(1)?.toFloat()?.roundToInt()
-            // The first rule gives the whole strip's size, a later one the size of a single frame.
-            val isStrip = steps > 1 && shown != null && shown > 0 && shown * 2 <= fullWidth
-            val width = if (isStrip) shown else fullWidth.coerceAtMost(height * 5)
-            val count = if (isStrip) fullWidth / width else 1
-            val time = Regex("""animation:[^;]*?([\d.]+)(ms|s)\b(?:\s*\*\s*(\d+))?""").find(rule)?.groupValues
-            val millis = if (time == null) 1000f else
-                time[1].toFloat() * (if (time[2] == "ms") 1 else 1000) * (time[3].toIntOrNull() ?: 1)
-            // Where the strip sits once the animation is over.
-            val rest = Regex("""background-position:\s*(?:calc\()?(-?[\d.]+)px(?:\s*\*\s*(-?\d+))?""").findAll(rule).lastOrNull()?.groupValues
-            val offset = if (rest == null) 0f else -rest[1].toFloat() * (rest[2].toIntOrNull() ?: 1)
-            val stay = rule.contains("forwards")
+            val shape = EmoteShape.of(rules[name].orEmpty(), image.getInt("width"), height)
             result[name] = Emote(
-                name, image.getString("url"), width, height,
-                minOf(steps, count), (millis / steps).toLong().coerceAtLeast(16),
-                if (stay) minOf(steps, count - 1) else Math.floorMod((offset / width).roundToInt(), count),
+                name, image.getString("url"), shape.width, height, shape.strip, shape.frames, shape.frameMillis, shape.rest,
                 json.optInt("minimumSubTier"), json.optBoolean("patreonOnly"),
             )
         }
@@ -255,29 +292,56 @@ private val tierFlairs = mapOf(1 to "flair13", 2 to "flair1", 3 to "flair3", 4 t
 
 private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
 
+/**
+ * Plays for a moment, like the site, then rests. It starts over each time [again] changes, and never
+ * stops while [always] is on.
+ */
 @Composable
-fun EmoteImage(picture: Picture, emote: Emote, modifier: Modifier, animate: Boolean) {
-    var frame by remember(emote) { mutableIntStateOf(emote.rest) }
+fun EmoteImage(picture: Picture, emote: Emote, modifier: Modifier, animate: Boolean, again: Int, always: Boolean) {
     val drawable = picture.drawable
+    val movie = picture.movie?.takeIf { !emote.strip }
+    var frame by remember(emote, movie) { mutableIntStateOf(if (movie != null) 0 else emote.rest) }
+    DisposableEffect(picture) {
+        picture.users++
+        onDispose {
+            // Nothing should keep playing where no one can see it.
+            if (--picture.users == 0) (picture.drawable as? AnimatedImageDrawable)?.stop()
+        }
+    }
     if (animate && drawable != null) {
-        LaunchedEffect(drawable) {
-            if (drawable is AnimatedImageDrawable && !drawable.isRunning) drawable.start()
-            if (emote.frames > 1) {
-                // Short ones play a few times, long ones once.
-                val rounds = (6000 / (emote.frames * emote.frameMillis)).toInt().coerceIn(1, 4)
-                repeat(rounds * emote.frames) {
-                    frame = it % emote.frames
-                    delay(emote.frameMillis)
-                }
-                frame = emote.rest
+        LaunchedEffect(drawable, again, always) {
+            if (drawable is AnimatedImageDrawable) {
+                drawable.repeatCount = if (always) AnimatedImageDrawable.REPEAT_INFINITE else 4
+                if (again > 0) drawable.stop()
+                if (!drawable.isRunning) drawable.start()
+                return@LaunchedEffect
             }
+            val count = movie?.frames?.size ?: emote.frames
+            if (count < 2) return@LaunchedEffect
+            val round = movie?.ends?.last() ?: (emote.frames * emote.frameMillis)
+            // Short ones play a few times, long ones once. Some animated PNGs last only a blink.
+            val rounds = if (movie != null) (4000 / round).coerceAtLeast(1) else (6000 / round).coerceIn(1, 4)
+            // Waiting for the screen also means it stands still while the app is out of sight.
+            val begin = withFrameMillis { it }
+            while (true) {
+                val age = withFrameMillis { it } - begin
+                if (!always && age >= round * rounds) break
+                val now = age % round
+                frame = movie?.ends?.indexOfFirst { it > now } ?: (now / emote.frameMillis).toInt().coerceAtMost(count - 1)
+                val end = movie?.ends?.get(frame) ?: ((frame + 1) * emote.frameMillis)
+                // A little early, as the wait for the next screen refresh comes on top.
+                delay((end - now - 8).coerceAtLeast(1))
+            }
+            frame = if (movie != null) 0 else emote.rest
         }
     }
     Canvas(modifier) {
         val target = Rect(0, 0, size.width.toInt(), size.height.toInt())
-        if (drawable is BitmapDrawable) {
+        if (movie != null) {
+            drawIntoCanvas { it.nativeCanvas.drawBitmap(movie.frames[frame.coerceIn(movie.frames.indices)], null, target, smooth) }
+        } else if (drawable is BitmapDrawable) {
             val bitmap = drawable.bitmap
-            val one = if (emote.frames > 1) emote.width.coerceAtMost(bitmap.width) else bitmap.width
+            val one = if (emote.strip) emote.width.coerceAtMost(bitmap.width) else bitmap.width
             val left = (frame * one).coerceAtMost(bitmap.width - one)
             drawIntoCanvas { it.nativeCanvas.drawBitmap(bitmap, Rect(left, 0, left + one, bitmap.height), target, smooth) }
         } else if (drawable != null) {
@@ -292,7 +356,13 @@ fun EmoteImage(picture: Picture, emote: Emote, modifier: Modifier, animate: Bool
 @Composable
 fun WebImage(picture: Picture, modifier: Modifier) {
     Canvas(modifier) {
-        val bitmap = (picture.drawable as? BitmapDrawable)?.bitmap ?: return@Canvas
+        val drawable = picture.drawable ?: return@Canvas
+        if (drawable !is BitmapDrawable) {
+            // A moving picture. Its first frame is enough here.
+            drawable.bounds = Rect(0, 0, size.width.toInt(), size.height.toInt())
+            return@Canvas drawIntoCanvas { drawable.draw(it.nativeCanvas) }
+        }
+        val bitmap = drawable.bitmap
         val scale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
         val w = (size.width / scale).toInt()
         val h = (size.height / scale).toInt()

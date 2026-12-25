@@ -65,7 +65,7 @@ data class EventRow(
     enum class Kind { WHISPER, DONATION, SUB, BROADCAST, NEWS }
 }
 
-class Pinned(val id: String, val nick: String, val tokens: List<Token>)
+class Pinned(val id: String, val nick: String, val text: String, val tokens: List<Token>)
 
 class Poll(
     val id: String, val question: String, val options: List<String>, val by: String, val weighted: Boolean,
@@ -115,6 +115,11 @@ class Chat(private val home: HomeActivity) {
     var people by mutableIntStateOf(0)
         private set
     var pinned by mutableStateOf<Pinned?>(null)
+        private set
+
+    /** The pinned message, while it is hidden. */
+    var pinnedAway by mutableStateOf<Pinned?>(null)
+        private set
     var draft by mutableStateOf("")
     var poll by mutableStateOf<Poll?>(null)
         private set
@@ -150,6 +155,7 @@ class Chat(private val home: HomeActivity) {
         get() = home.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("hiddenPin", "").orEmpty()
         set(value) = home.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("hiddenPin", value).apply()
     private var closedPoll = ""
+    private var toldPoll = ""
 
     /** What people said, for searching. Goes back further than the list on screen. */
     private val said = ArrayDeque<MessageRow>()
@@ -175,13 +181,17 @@ class Chat(private val home: HomeActivity) {
                     each(data) { name, text -> supportEvent(name, JSONObject(text))?.let(::addSupport) }
                 }
                 "PEOPLE" -> data.toIntOrNull()?.let { people = it }
-                "CONNECTING" -> connected = false
+                "CONNECTING" -> {
+                    connected = false
+                    // Chat sends these again if they are still there.
+                    poll = null
+                    pinned = null
+                    pinnedAway = null
+                }
                 "CLOSE" -> {
                     if (connected) notice("Lost the connection. Reconnecting…")
                     connected = false
                     app.nativeChat = false
-                    // Chat sends a running poll again after reconnecting.
-                    poll = null
                 }
                 "ME" -> {
                     known = true
@@ -369,7 +379,10 @@ class Chat(private val home: HomeActivity) {
         }
         add(if (spotlights.isEmpty()) row else row.copy(spotlight = spotlights[row.hash()]))
         if (!aboutMe && !fromFavorite) return
-        if (aboutMe && !inHistory) inbox.mentioned(person.nick, text, time)
+        if (aboutMe && !inHistory) {
+            inbox.mentioned(person.nick, text, time)
+            home.popUp(PopUp("${person.nick} mentioned you", text, null))
+        }
         if (alertsWanted && app.alerts.mentionsOn) {
             val named = me?.nick?.let { text.contains(it, true) } == true
             app.alerts.showMention(if (named) "${person.nick} mentioned you" else "${person.nick} said", text)
@@ -445,20 +458,39 @@ class Chat(private val home: HomeActivity) {
     }
 
     /** Messages that arrived before the emote list did get their pictures now. */
-    fun emotesChanged() = changeMessages { it.copy(tokens = tokens(it.text, it.person)) }
+    fun emotesChanged() {
+        changeMessages { it.copy(tokens = tokens(it.text, it.person)) }
+        pinned = pinned?.let { Pinned(it.id, it.nick, it.text, tokens(it.text, null)) }
+        pinnedAway = pinnedAway?.let { Pinned(it.id, it.nick, it.text, tokens(it.text, null)) }
+    }
 
     fun reveal(row: MessageRow) = changeMessages { if (it.key == row.key) it.copy(shown = !it.shown) else it }
 
     private fun pin(json: JSONObject) {
         val id = json.optString("uuid")
         val text = json.optString("data")
-        pinned = if (text.isEmpty() || id.isNotEmpty() && id == hiddenPin) null else Pinned(id, json.optString("nick"), tokens(text, null))
+        val pin = if (text.isEmpty()) null else Pinned(id, json.optString("nick"), text, tokens(text, null))
+        val away = pin != null && markOf(pin) == hiddenPin
+        pinned = pin.takeIf { !away }
+        pinnedAway = pin.takeIf { away }
     }
 
     fun hidePin() {
-        hiddenPin = pinned?.id.orEmpty()
+        val pin = pinned ?: return
+        hiddenPin = markOf(pin)
         pinned = null
+        pinnedAway = pin
     }
+
+    fun showPin() {
+        val pin = pinnedAway ?: return
+        hiddenPin = ""
+        pinnedAway = null
+        pinned = pin
+    }
+
+    /** Tells one pinned message from another. */
+    private fun markOf(pin: Pinned) = pin.id.ifEmpty { "${pin.nick} ${pin.text}" }
 
     /** Newest first. */
     fun find(text: String): List<Mention> {
@@ -539,7 +571,7 @@ class Chat(private val home: HomeActivity) {
     // ---- Polls ----------------------------------------------------------------------------
 
     private fun startPoll(json: JSONObject) {
-        val options = json.optJSONArray("options")?.let { a -> List(a.length()) { a.getString(it) } } ?: return
+        val options = json.optJSONArray("options")?.let { a -> List(a.length()) { a.getString(it) } }?.takeIf { it.isNotEmpty() } ?: return
         val totals = json.optJSONArray("totals")
         val length = json.optLong("time")
         // Compare the site's clock with itself, as this phone's may differ.
@@ -551,6 +583,9 @@ class Chat(private val home: HomeActivity) {
             options.indices.map { totals?.optInt(it) ?: 0 }, json.optInt("totalvotes"),
             json.optInt("myvote").coerceAtLeast(0), json.optBoolean("canvote", true),
         ).also { it.closed = id == closedPoll }
+        // Chat sends a running poll again after reconnecting.
+        if (id != toldPoll) home.popUp(PopUp("New poll", json.optString("question"), null))
+        toldPoll = id
     }
 
     private fun endPoll(json: JSONObject) {
@@ -733,6 +768,8 @@ class Chat(private val home: HomeActivity) {
         replyTo = nick
         inbox.received(nick, text, time, id)
         if (home.tab != HomeActivity.WHISPERS && settings.whispersInChat) add(EventRow(nextKey++, "$nick whispered", tokens(text, null), EventRow.Kind.WHISPER, nick))
+        // Only the name, as others may be watching the video too.
+        home.popUp(PopUp("Whisper from $nick", "", nick))
         if (alertsWanted && app.alerts.whispersOn) app.alerts.showWhisper(nick, text)
     }
 

@@ -56,6 +56,9 @@ class Settings(context: Context, private val changed: () -> Unit) {
     /** Goes up with every change, so the screens redraw. */
     private var version by mutableIntStateOf(0)
 
+    /** The names of the settings that follow the site. */
+    private val fromSite = ArrayList<String>()
+
     var showTime by Flag("showtime", false)
     var hideBadges by Flag("hideflairicons", false)
     var hideMentionsOfIgnored by Flag("ignorementions", false)
@@ -75,6 +78,14 @@ class Settings(context: Context, private val changed: () -> Unit) {
 
     // These work differently from the site, so they don't follow it.
     var whispersInChat by Flag("whispersInChat", true, follow = false)
+    var alwaysMoving by Flag("alwaysMoving", false, follow = false)
+    var chatLeft by Flag("chatLeft", false, follow = false)
+    var popups by Flag("popups", true, follow = false)
+
+    /** Beside the video: 0 is narrow, 1 normal, 2 wide. */
+    var width: Int
+        get() = version.let { prefs.getInt("width", 1) }
+        set(value) = save { putInt("width", value) }
     var removed: Int
         get() = version.let { prefs.getInt("removed", FOLD) }
         set(value) = save { putInt("removed", value) }
@@ -82,9 +93,10 @@ class Settings(context: Context, private val changed: () -> Unit) {
         get() = version.let { prefs.getFloat("size", 1f) }
         set(value) = save { putFloat("size", value) }
 
-    val changedHere: Boolean get() = version.let { prefs.all.isNotEmpty() }
+    val changedHere: Boolean get() = version.let { fromSite.any(prefs::contains) }
 
-    fun followSite() = save { clear() }
+    /** Leaves alone what the site has no setting for, such as the chat size. */
+    fun followSite() = save { fromSite.forEach(::remove) }
 
     /** Takes the site's list of [name, value] pairs. */
     fun fromSite(list: JSONArray?) {
@@ -105,6 +117,10 @@ class Settings(context: Context, private val changed: () -> Unit) {
     }
 
     private inner class Flag(val name: String, val normal: Boolean, val follow: Boolean = true) {
+        init {
+            if (follow) fromSite += name
+        }
+
         operator fun getValue(owner: Any, property: KProperty<*>): Boolean = version.let {
             if (prefs.contains(name)) prefs.getBoolean(name, normal)
             else (if (follow) site[name] as? Boolean else null) ?: normal
@@ -114,6 +130,10 @@ class Settings(context: Context, private val changed: () -> Unit) {
     }
 
     private inner class Texts(val name: String) {
+        init {
+            fromSite += name
+        }
+
         operator fun getValue(owner: Any, property: KProperty<*>): List<String> =
             version.let { prefs.getStringSet(name, null)?.sorted() ?: siteTexts(name) }
 

@@ -62,6 +62,11 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | Search, tappable names and notes | | Pass with made-up messages |
 | Send a message or whisper | It appears in chat | |
 | Log out, then log in | Login page closes itself and chat reconnects as you | |
+| Moving emotes | All animated ones move; tapping a message or a combo plays them again; "Keep emotes moving" works | The 18 animated PNGs are read correctly on a computer; not seen on the phone yet |
+| Long pinned message | Opens to be read in full, hides with X, comes back with the pin button | Not tried on the phone yet |
+| Chat on the left, and its width | The video moves over and keeps playing | Not tried on the phone yet |
+| Pop-ups while chat is hidden | Your name, a new poll, and a whisper without its text | Not tried on the phone yet |
+| Tap a mention | Their name goes in the message box | Not tried on the phone yet |
 | Twitch | Tap a `#twitch/name` link in chat | |
 | Destiny live | LIVE badge; switching platform works | |
 | Video fullscreen | Turns sideways; Back leaves it | |
@@ -139,6 +144,7 @@ that match every website.
 - `res/values/strings.xml`: the app's name. `res/drawable/ic_launcher_*.xml`: its icon
 - `Site.kt`: the hidden site page that plays video and carries chat
 - `Images.kt`: emote and badge lists, pictures and their animation
+- `Apng.kt`: takes animated PNGs apart, as Android can't play them. `EmoteShape.kt`: reads emote sizes and frames from the site's style
 - `SheetActivity.kt`: login, profile and other site pages that open on top
 - `MainActivity.kt`: Website view: popup pages, fullscreen, picture-in-picture, debug menu
 - `Extensions.kt`: Violentmonkey and the site helper

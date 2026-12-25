@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,8 +50,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,7 +109,7 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
         // With the keyboard or a poll on a short screen there is little room, and the message box must always fit.
         val tight = typing || short && poll != null
         Appear(chat.support.takeIf { it.isNotEmpty() && !tight }) { SupportBar(home) }
-        Appear(chat.pinned.takeIf { !tight }) { PinnedBar(home, it) }
+        Appear(chat.pinned.takeIf { !tight }) { PinnedBar(home, it, if (short) 100.dp else 220.dp) }
         Appear(poll) { PollCard(home, it, if (typing || short) 110.dp else 230.dp) }
         Appear(chat.focus) { FocusBar(it) { chat.focus = null } }
         Messages(home, Modifier.weight(1f)) { chosen = it }
@@ -142,6 +146,9 @@ private fun NowPlaying(home: HomeActivity) {
                 Text(state + people, color = Look.quiet, fontSize = 12.sp)
             }
         }
+        if (home.chat.pinnedAway != null) IconButton(onClick = home.chat::showPin) {
+            Icon(painterResource(R.drawable.ic_pin), "Show the pinned message again", Modifier.size(20.dp), tint = Look.quiet)
+        }
         IconButton(onClick = { home.chat.search = "" }) { Icon(painterResource(R.drawable.ic_search), "Search chat", tint = Look.quiet) }
         IconButton(onClick = { choosing = true }) {
             Icon(painterResource(R.drawable.ic_moon), "Sleep timer", Modifier.size(20.dp), tint = if (home.sleepAt > 0) Look.accent else Look.quiet)
@@ -159,8 +166,8 @@ private fun NowPlaying(home: HomeActivity) {
 }
 
 @Composable
-private fun PinnedBar(home: HomeActivity, pinned: Pinned) {
-    var open by remember(pinned.id) { mutableStateOf(false) }
+private fun PinnedBar(home: HomeActivity, pinned: Pinned, room: Dp) {
+    var open by remember(pinned.id, pinned.text) { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(Look.accentDeep.copy(alpha = 0.55f)).clickable { open = !open }.padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -169,8 +176,10 @@ private fun PinnedBar(home: HomeActivity, pinned: Pinned) {
         Spacer(Modifier.width(8.dp))
         val (text, pictures) = rich(home, pinned.tokens, pinned.nick)
         Text(
-            text, Modifier.weight(1f).padding(vertical = 8.dp), fontSize = 13.sp, inlineContent = pictures,
-            maxLines = if (open) 8 else 1, overflow = TextOverflow.Ellipsis,
+            text,
+            // However long it is, all of it can be read, and chat stays visible.
+            Modifier.weight(1f).then(if (open) Modifier.heightIn(max = room).verticalScroll(rememberScrollState()) else Modifier).padding(vertical = 8.dp),
+            fontSize = 13.sp, inlineContent = pictures, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
         )
         IconButton(onClick = home.chat::hidePin) {
             Icon(painterResource(R.drawable.ic_close), "Hide pinned message", Modifier.size(18.dp), tint = Look.quiet)
@@ -302,7 +311,7 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
             val dim = focus != null && !row.person.nick.equals(focus, true) &&
                 !(home.settings.focusMentions && row.text.contains(focus, true))
             val tag = home.settings.tags[row.person.nick.lowercase()]
-            SwipeToReply({ home.chat.mention(row.person.nick) }) {
+            Replayable { replay -> SwipeToReply({ home.chat.mention(row.person.nick) }) {
                 Column(
                     side.background(
                         when {
@@ -313,16 +322,18 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
                     )
                         .alpha(if (dim) 0.35f else 1f)
                         .drawBehind { if (tag != null) drawRect(tag.paint, size = Size(4.dp.toPx(), size.height)) }
-                        .combinedClickable(onLongClick = { choose(row) }) { if (row.removed) home.chat.reveal(row) }
+                        .combinedClickable(onLongClick = { choose(row) }) { if (row.removed) home.chat.reveal(row) else replay() }
                         .padding(horizontal = 14.dp, vertical = 3.dp),
                 ) {
                     row.spotlight?.let { Text("Spotlighted by $it", color = Look.gold, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                     Text(text, fontSize = 15.sp, lineHeight = lineHeight(pictures), inlineContent = pictures)
                 }
-            }
+            } }
         }
-        is ComboRow -> Row(side.padding(horizontal = 14.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            home.assets.emotes[row.emote]?.let { EmoteView(it, 1f, animate = !home.settings.stillEmotes) }
+        is ComboRow -> Replayable { replay -> Row(
+            side.clickable(onClick = replay).padding(horizontal = 14.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            home.assets.emotes[row.emote]?.let { EmoteView(it, 1f, animate = !home.settings.stillEmotes, always = home.settings.alwaysMoving) }
             // The number jumps each time the combo grows.
             val jump = remember { Animatable(1f) }
             LaunchedEffect(row.count) {
@@ -334,7 +345,7 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
                 color = Look.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold,
             )
             Text("  combo", color = Look.quiet, fontSize = 13.sp)
-        }
+        } }
         is NoticeRow -> Text(
             row.text,
             side.clickable(enabled = row.about != null) { row.about?.let(home.chat::openCard) }.padding(horizontal = 14.dp, vertical = 3.dp),
@@ -349,11 +360,22 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
     }
 }
 
+/** Goes up each time the emotes inside should play again. */
+private val LocalReplay = compositionLocalOf { 0 }
+
+/** Emotes in [content] start over when it calls what it is given. */
 @Composable
-private fun EmoteView(emote: Emote, scale: Float, animate: Boolean) {
+fun Replayable(content: @Composable (replay: () -> Unit) -> Unit) {
+    var again by remember { mutableIntStateOf(0) }
+    CompositionLocalProvider(LocalReplay provides again) { content { again++ } }
+}
+
+@Composable
+private fun EmoteView(emote: Emote, scale: Float, animate: Boolean, always: Boolean = false) {
+    if (emote.url in Images.broken) return Text(emote.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     val context = LocalContext.current
     val picture = remember(emote.url) { Images.get(context, emote.url, keep = true) }
-    EmoteImage(picture, emote, Modifier.size((emote.width * scale).dp, (emote.height * scale).dp), animate)
+    EmoteImage(picture, emote, Modifier.size((emote.width * scale).dp, (emote.height * scale).dp), animate, LocalReplay.current, always)
 }
 
 /** Text with emotes, badges and links in it. */
@@ -369,7 +391,9 @@ fun rich(
     val fullLinks = settings.fullLinks
     val censor = settings.censor
     val animate = !settings.stillEmotes
-    return remember(tokens, name, message?.key, faded, emotes, flairs, showTime, hideBadges, fullLinks, censor, animate) {
+    val always = settings.alwaysMoving
+    val broken = Images.broken.size
+    return remember(tokens, name, message?.key, faded, emotes, flairs, showTime, hideBadges, fullLinks, censor, animate, always, broken) {
         val pictures = HashMap<String, InlineTextContent>()
         fun picture(id: String, width: Float, height: Float, content: @Composable () -> Unit) {
             pictures[id] = InlineTextContent(
@@ -410,11 +434,11 @@ fun rich(
                         is Words -> append(if (censor) token.text.replace(rude) { "*".repeat(it.value.length) } else token.text)
                         is EmoteToken -> {
                             val emote = emotes[token.name]
-                            if (emote == null) {
+                            if (emote == null || emote.url in Images.broken) {
                                 append(token.name)
                             } else {
                                 val id = "emote ${token.name}"
-                                picture(id, emote.width + 2f, emote.height.toFloat()) { EmoteView(emote, 1f, animate) }
+                                picture(id, emote.width + 2f, emote.height.toFloat()) { EmoteView(emote, 1f, animate, always) }
                                 appendInlineContent(id, token.name)
                             }
                         }

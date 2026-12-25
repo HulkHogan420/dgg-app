@@ -32,6 +32,9 @@ import androidx.compose.runtime.setValue
 import org.mozilla.geckoview.StorageController
 import java.lang.ref.WeakReference
 
+/** Shown over the video for a moment while chat is hidden. [whisperer] is set if it is about a whisper. */
+class PopUp(val title: String, val text: String, val whisperer: String?)
+
 /** The app's main screen. The screens are drawn in Screens.kt; this ties them to Android and the site. */
 class HomeActivity : ComponentActivity() {
     val app get() = application as App
@@ -51,6 +54,33 @@ class HomeActivity : ComponentActivity() {
 
     /** Sideways only: chat is hidden so the video gets the whole screen. */
     var panelHidden by mutableStateOf(false)
+
+    var popup by mutableStateOf<PopUp?>(null)
+        private set
+    private val dropPopUp = Runnable { popup = null }
+
+    fun popUp(new: PopUp) {
+        val sideways = resources.configuration.run { screenWidthDp > screenHeightDp }
+        if (!settings.popups || !visible || floating || !fullscreen && !(panelHidden && sideways)) return
+        popup = new
+        mainHandler.removeCallbacks(dropPopUp)
+        mainHandler.postDelayed(dropPopUp, 8000)
+    }
+
+    fun closePopUp() {
+        mainHandler.removeCallbacks(dropPopUp)
+        popup = null
+    }
+
+    /** Goes to what it was about. */
+    fun openPopUp() {
+        val nick = popup?.whisperer
+        closePopUp()
+        if (fullscreen) site.exitFullscreen()
+        panelHidden = false
+        chat.search = null
+        if (nick != null) inbox.openWith(nick) else tab = WATCH
+    }
 
     /** The page open in the You tab. */
     var page by mutableStateOf(Page.MAIN)
@@ -147,6 +177,7 @@ class HomeActivity : ComponentActivity() {
     override fun onDestroy() {
         unregisterReceiver(pipButton)
         mainHandler.removeCallbacks(sleep)
+        mainHandler.removeCallbacks(dropPopUp)
         ChatService.stop(this)
         site.close()
         super.onDestroy()

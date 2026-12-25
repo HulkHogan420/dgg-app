@@ -160,7 +160,10 @@ private fun Mentions(home: HomeActivity) {
         inbox.mentionsError?.let { error -> item { Note(error, inbox::loadMentions) } }
         if (mentions == null) item { Note("Loading…") }
         if (mentions?.isEmpty() == true && inbox.mentionsError == null) item { Note("No one has mentioned you lately.") }
-        items(mentions.orEmpty()) { SaidRow(home, it, showNick = true) }
+        if (!mentions.isNullOrEmpty()) item { Text("Tap one to reply", color = Look.quiet, fontSize = 12.sp) }
+        items(mentions.orEmpty()) { said ->
+            Box(Modifier.clickable { home.chat.mention(said.nick); home.chat.search = null; home.tab = HomeActivity.WATCH }) { SaidRow(home, said, showNick = true) }
+        }
     }
 }
 
@@ -213,12 +216,14 @@ private fun Bubble(home: HomeActivity, whisper: Whisper) = Column(
     Modifier.fillMaxWidth(), horizontalAlignment = if (whisper.fromMe) Alignment.End else Alignment.Start,
 ) {
     val (text, pictures) = rich(home, whisper.tokens, null)
-    Text(
-        text,
-        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(if (whisper.fromMe) Look.accentDeep else Look.raised)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        fontSize = 15.sp, lineHeight = lineHeight(pictures), inlineContent = pictures,
-    )
+    Replayable { replay ->
+        Text(
+            text,
+            Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(if (whisper.fromMe) Look.accentDeep else Look.raised)
+                .clickable(enabled = pictures.isNotEmpty(), onClick = replay).padding(horizontal = 14.dp, vertical = 9.dp),
+            fontSize = 15.sp, lineHeight = lineHeight(pictures), inlineContent = pictures,
+        )
+    }
     Text(
         if (whisper.failed) "Not sent" else ago(whisper.time), Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         color = if (whisper.failed) Look.red else Look.quiet, fontSize = 11.sp,

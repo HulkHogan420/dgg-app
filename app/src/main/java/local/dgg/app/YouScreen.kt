@@ -273,25 +273,23 @@ private fun ChatSettings(home: HomeActivity) {
         }
         Toggle("Show the time", null, s.showTime) { s.showTime = it }
         Toggle("Show badges", null, !s.hideBadges) { s.hideBadges = !it }
-        Toggle("Animate emotes", null, !s.stillEmotes) { s.stillEmotes = !it }
+        Toggle("Animate emotes", "Tap a message to play them again", !s.stillEmotes) { s.stillEmotes = !it }
+        if (!s.stillEmotes) Toggle("Keep emotes moving", "Uses more battery", s.alwaysMoving) { s.alwaysMoving = it }
         Toggle("Show whole links", "Long ones are shortened otherwise", s.fullLinks) { s.fullLinks = it }
         Toggle("Show whispers in chat", null, s.whispersInChat) { s.whispersInChat = it }
         Toggle("Start polls folded", null, s.foldPolls) { s.foldPolls = it }
         Toggle("Suggest names and emotes", "While you type", s.suggest) { s.suggest = it }
     }
     Group {
+        Text("With the phone on its side", Modifier.padding(16.dp, 14.dp, 16.dp, 4.dp), color = Look.quiet, fontSize = 13.sp)
+        Toggle("Chat on the left", null, s.chatLeft) { s.chatLeft = it }
+        Text("Chat width", Modifier.padding(16.dp, 10.dp, 16.dp, 4.dp), fontSize = 16.sp)
+        Choices(listOf(0 to "Narrow", 1 to "Normal", 2 to "Wide"), s.width) { s.width = it }
+        Toggle("Pop-ups while chat is hidden", "For your name, new whispers and new polls", s.popups) { s.popups = it }
+    }
+    Group {
         Text("Messages from people who get banned", Modifier.padding(16.dp, 14.dp, 16.dp, 4.dp), fontSize = 16.sp)
-        Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Settings.FOLD to "Fold", Settings.REMOVE to "Remove", Settings.KEEP to "Keep").forEach { (value, name) ->
-                val on = s.removed == value
-                Text(
-                    name,
-                    Modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Look.accentDeep else Look.raised).clickable { s.removed = value }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = if (on) Look.accent else Look.quiet, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                )
-            }
-        }
+        Choices(listOf(Settings.FOLD to "Fold", Settings.REMOVE to "Remove", Settings.KEEP to "Keep"), s.removed) { s.removed = it }
         Toggle("Hide messages marked NSFW", null, s.hideNsfw) { s.hideNsfw = it }
         Toggle("Hide messages marked NSFL", null, s.hideNsfl) { s.hideNsfl = it }
         Toggle("Star out bad words", null, s.censor) { s.censor = it }
@@ -306,6 +304,20 @@ private fun ChatSettings(home: HomeActivity) {
     }
     if (s.changedHere) Group { Item("Use my settings from the site again", "Undoes the changes made here") { s.followSite() } }
 }
+
+@Composable
+private fun Choices(all: List<Pair<Int, String>>, chosen: Int, choose: (Int) -> Unit) =
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.forEach { (value, name) ->
+            val on = chosen == value
+            Text(
+                name,
+                Modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Look.accentDeep else Look.raised).clickable { choose(value) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                color = if (on) Look.accent else Look.quiet, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            )
+        }
+    }
 
 @Composable
 private fun Highlights(home: HomeActivity) {

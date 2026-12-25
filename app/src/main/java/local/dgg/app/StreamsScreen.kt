@@ -210,10 +210,11 @@ private fun StreamCard(item: Watchable, selected: Boolean, choose: () -> Unit, w
             }
             val facts = listOfNotNull(
                 platformName(item.platform),
-                if (item.watchers > 0) "${item.watchers} from chat" else null,
                 if (item.viewers > 0) "${count(item.viewers)} watching" else null,
                 if (!item.live && item.time > 0) ago(item.time) else null,
             )
+            // What matters most here is where the others are.
+            if (item.watchers > 0) Text("${count(item.watchers)} from chat", color = Look.gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(facts.joinToString(" · "), color = Look.accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

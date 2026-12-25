@@ -169,7 +169,18 @@ class Demo : BroadcastReceiver() {
             "nofind" -> home.chat.search = null
             "sleepsoon" -> home.sleepIn(6000)
             "pin" -> { send("PIN", "nick" to "DemoMod", "data" to "a pinned test", "uuid" to "demo-pin"); Log.i("Demo", "pin shown=${home.chat.pinned != null}") }
+            "longpin" -> send("PIN", "nick" to "DemoMod", "data" to "This pinned message goes on for a while Smadge ".repeat(11), "uuid" to "demo-long")
             "hidepin" -> home.chat.hidePin()
+            "showpin" -> home.chat.showPin()
+            "emotes" -> for (n in listOf("CHILLS", "GatoPls", "RaveDoge", "SHROOMSTINY", "BINGQILIN", "Smadge", "dggL", "AMOGUS", "Chatting", "ALARMA", "AlienPls")) say("Demo$n", "$n is here", now)
+            "combo" -> for (n in 1..3) say("Demo$n", "CHILLS", now + n)
+            "left", "right" -> home.settings.chatLeft = what == "left"
+            "narrow" -> home.settings.width = 0
+            "broad" -> home.settings.width = 2
+            "always", "moment" -> home.settings.alwaysMoving = what == "always"
+            "full", "small" -> home.showFullscreen(what == "full")
+            "popups" -> Log.i("Demo", "popup=${home.popup?.title}/${home.popup?.text} broken=${Images.broken.keys}")
+            "manystreams" -> home.streams.handle("dggApi:embeds", """[{"platform":"kick","id":"few","count":2},{"platform":"twitch","id":"many","count":312}]""")
             "closepoll" -> { home.chat.poll?.let(home.chat::closePoll); home.chat.handle("CLOSE", ""); play(home, "poll"); Log.i("Demo", "poll closed=${home.chat.poll?.closed}") }
             "ignorepal" -> { home.chat.draft = "/ignore DemoPal"; home.chat.send(); Log.i("Demo", "ignored: unread=${home.inbox.unread} hidden=${home.chat.hides("DemoPal", "")}") }
             "unignorepal" -> { home.chat.draft = "/unignore DemoPal"; home.chat.send() }

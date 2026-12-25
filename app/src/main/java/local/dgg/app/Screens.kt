@@ -27,11 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +57,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -124,7 +127,12 @@ fun HomeScreen(home: HomeActivity) {
         val maxHeight = with(density) { constraints.maxHeight.toDp() }
         val wide = maxWidth > maxHeight
         val alone = videoOnly || wide && home.panelHidden
-        val panelWidth = if (wide) (maxWidth * 0.36f).coerceIn(280.dp, 420.dp) else maxWidth
+        val panelWidth = if (!wide) maxWidth else when (home.settings.width) {
+            0 -> (maxWidth * 0.3f).coerceIn(240.dp, 340.dp)
+            2 -> (maxWidth * 0.44f).coerceIn(320.dp, 560.dp)
+            else -> (maxWidth * 0.36f).coerceIn(280.dp, 420.dp)
+        }.coerceAtMost(maxWidth / 2)
+        val left = wide && home.settings.chatLeft
         val videoWidth = if (wide && !alone) maxWidth - panelWidth else maxWidth
         val shape = videoWidth * 9 / 16
         // On a tablet on its side there is room for the stream list under the video.
@@ -135,7 +143,9 @@ fun HomeScreen(home: HomeActivity) {
         val videoHeight = if (alone || wide && !roomy) maxHeight else shape
         val videoTop = if (alone || wide && !roomy) 0.dp else top
 
-        if (wide && !roomy) Box(Modifier.size(videoWidth, maxHeight).background(Color.Black))
+        val videoStart = if (left && !alone) panelWidth else 0.dp
+
+        if (wide && !roomy) Box(Modifier.offset(x = videoStart).size(videoWidth, maxHeight).background(Color.Black))
         AndroidView(
             factory = { context ->
                 GeckoView(context).apply {
@@ -144,12 +154,13 @@ fun HomeScreen(home: HomeActivity) {
                     home.site.view = this
                 }
             },
-            modifier = Modifier.offset(y = videoTop).size(videoWidth, videoHeight),
+            modifier = Modifier.offset(videoStart, videoTop).size(videoWidth, videoHeight),
             onRelease = {
                 if (home.site.view === it) home.site.view = null
                 it.releaseSession()
             },
         )
+        if (alone && !home.floating) home.popup?.let { PopUpCard(home, it, Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd)) }
         if (videoOnly) return@BoxWithConstraints
 
         val watch = { hash: String ->
@@ -158,20 +169,21 @@ fun HomeScreen(home: HomeActivity) {
         }
         if (roomy) {
             Box(
-                Modifier.padding(top = videoTop + videoHeight).width(videoWidth).fillMaxHeight()
+                Modifier.padding(start = videoStart, top = videoTop + videoHeight).width(videoWidth).fillMaxHeight()
                     .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)),
             ) { StreamsScreen(home, watch) }
         }
 
         AnimatedVisibility(
-            !wide || !home.panelHidden, Modifier.align(Alignment.TopEnd),
-            enter = slideInHorizontally { it }, exit = slideOutHorizontally { it },
+            !wide || !home.panelHidden, Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd),
+            enter = slideInHorizontally { if (left) -it else it }, exit = slideOutHorizontally { if (left) -it else it },
         ) {
+            val edge = if (left) WindowInsetsSides.Start else WindowInsetsSides.End
             val sides = WindowInsets.navigationBars.union(WindowInsets.ime).union(WindowInsets.displayCutout)
             Column(
                 (if (wide) Modifier.width(panelWidth).background(Look.background).padding(top = top) else Modifier.padding(top = videoTop + videoHeight))
                     .fillMaxHeight()
-                    .windowInsetsPadding(sides.only(if (typing) WindowInsetsSides.Bottom + WindowInsetsSides.End else WindowInsetsSides.End)),
+                    .windowInsetsPadding(sides.only(if (typing) WindowInsetsSides.Bottom + edge else edge)),
             ) {
                 // The stream list is already on screen, so that tab isn't needed.
                 val open = if (roomy && tab == HomeActivity.STREAMS) HomeActivity.WATCH else tab
@@ -210,13 +222,29 @@ fun HomeScreen(home: HomeActivity) {
         }
         if (wide && home.panelHidden) {
             Box(
-                Modifier.align(Alignment.CenterEnd).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.End))
-                    .clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)).background(Color(0x99000000))
+                Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(if (left) WindowInsetsSides.Start else WindowInsetsSides.End))
+                    .clip(if (left) RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp) else RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)).background(Color(0x99000000))
                     .clickable { home.panelHidden = false }.padding(horizontal = 8.dp, vertical = 20.dp),
             ) { Icon(painterResource(R.drawable.ic_chat), "Show chat", Modifier.size(22.dp), tint = Color.White) }
         }
         home.chat.card?.let { UserCard(home, it) }
     }
+}
+
+/** Over the video for a moment. Tap to go there. */
+@Composable
+private fun PopUpCard(home: HomeActivity, popup: PopUp, place: Modifier) = Row(
+    place.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).union(WindowInsets.statusBars))
+        .padding(12.dp).widthIn(max = 340.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xF0171B25)).clickable(onClick = home::openPopUp)
+        .padding(start = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f, fill = false).padding(vertical = 10.dp)) {
+        Text(popup.title, color = Look.gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (popup.text.isNotEmpty()) Text(popup.text, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+    IconButton(onClick = home::closePopUp) { Icon(painterResource(R.drawable.ic_close), "Close", Modifier.size(18.dp), tint = Look.quiet) }
 }
 
 @Composable

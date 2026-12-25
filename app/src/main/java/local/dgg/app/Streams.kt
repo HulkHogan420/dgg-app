@@ -62,7 +62,7 @@ class Streams(private val wentLive: () -> Unit) {
             when (event.substringAfter(':')) {
                 "streamInfo" -> info(JSONObject(data).getJSONObject("streams"))
                 "hosting" -> hosting = if (data.startsWith("{")) embed(JSONObject(data)) else null
-                "embeds" -> watched = objects(data).mapNotNull(::embed).distinctBy { it.hash }
+                "embeds" -> watched = objects(data).mapNotNull(::embed).distinctBy { it.hash }.sortedByDescending { it.watchers }
                 "videos" -> videos = objects(data).mapNotNull(::video).distinctBy { it.hash }
                 "youtubeVods" -> past = objects(data).mapNotNull(::video).distinctBy { it.hash }
                 "events" -> events = objects(data).map {
