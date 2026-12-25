@@ -182,8 +182,15 @@ class Assets(private val context: Context) {
 
     private fun parseEmotes(list: JSONArray, css: String): Map<String, Emote> {
         val rules = HashMap<String, String>()
-        // Only the resting look counts, not what happens on hover.
+        // Only the resting look counts, not what happens on hover or in special messages.
         Regex("""\.emote\.([\w-]+)\s*\{([^}]*)\}""").findAll(css).forEach { match ->
+            val at = match.range.first
+            val line = css.lastIndexOf('\n', at) + 1
+            val alone = css.substring(line, at).isBlank()
+            var before = at
+            while (before > 0 && css[before - 1].isWhitespace()) before--
+            val afterRule = before > 0 && css[before - 1] == '}'
+            if (!alone && !afterRule) return@forEach
             rules.merge(match.groupValues[1], match.groupValues[2]) { a, b -> "$a;$b" }
         }
         val result = LinkedHashMap<String, Emote>()
