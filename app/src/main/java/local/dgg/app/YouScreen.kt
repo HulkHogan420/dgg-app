@@ -260,7 +260,8 @@ private fun Initial(nick: String?, color: Color) =
 private fun ChatSettings(home: HomeActivity) {
     val s = home.settings
     Text(
-        "These start out the same as your settings on the site. What you change here stays on this phone.",
+        "These are your settings from the website, and changes are saved there too. Chat size, whispers in chat, moving emotes, banned messages, " +
+            "the title and the settings for a phone on its side are only for this phone.",
         color = Look.quiet, fontSize = 13.sp,
     )
     Group {
@@ -276,6 +277,7 @@ private fun ChatSettings(home: HomeActivity) {
         Toggle("Animate emotes", "Tap a message to play them again", !s.stillEmotes) { s.stillEmotes = !it }
         if (!s.stillEmotes) Toggle("Keep emotes moving", "Uses more battery", s.alwaysMoving) { s.alwaysMoving = it }
         Toggle("Show whole links", "Long ones are shortened otherwise", s.fullLinks) { s.fullLinks = it }
+        Toggle("Preview pictures from any website", "Otherwise only from well-known ones. A website can see that you opened its picture", s.previewAll) { s.previewAll = it }
         Toggle("Show whispers in chat", null, s.whispersInChat) { s.whispersInChat = it }
         Toggle("Start polls folded", null, s.foldPolls) { s.foldPolls = it }
         Toggle("Keep the title showing", "Otherwise it goes away after a few seconds. Tap the thin line under the video to bring it back", s.titleStays) { s.titleStays = it }
@@ -303,7 +305,7 @@ private fun ChatSettings(home: HomeActivity) {
         Toggle("Keep mentions bright", "When you highlight one person, messages about them stay bright too", s.focusMentions) { s.focusMentions = it }
         Item("Highlighted words and people", (s.words.size + s.people.size).let { if (it == 0) "None" else "$it" }) { home.page = Page.WORDS }
     }
-    if (s.changedHere) Group { Item("Use my settings from the site again", "Undoes the changes made here") { s.followSite() } }
+    if (s.waiting.isNotEmpty() && home.chat.me != null) Text("Saving to your account…", color = Look.quiet, fontSize = 14.sp)
 }
 
 @Composable
@@ -324,22 +326,22 @@ private fun Choices(all: List<Pair<Int, String>>, chosen: Int, choose: (Int) -> 
 private fun Highlights(home: HomeActivity) {
     val s = home.settings
     Text("Messages with these words stand out, and count as mentions for alerts.", color = Look.quiet, fontSize = 14.sp)
-    NameList("Add a word", s.words, { s.words = s.words + it }) { s.words = s.words - it }
+    NameList("Add a word", s.words, { s.setInList(Settings.WORDS, it, true) }) { s.setInList(Settings.WORDS, it, false) }
     Text("Everything these people say stands out too.", Modifier.padding(top = 10.dp), color = Look.quiet, fontSize = 14.sp)
-    NameList("Add a person", s.people, { s.people = s.people + it.lowercase() }) { s.people = s.people - it }
+    NameList("Add a person", s.people, { s.setInList(Settings.PEOPLE, it.lowercase(), true) }) { s.setInList(Settings.PEOPLE, it, false) }
 }
 
 @Composable
 private fun Ignored(home: HomeActivity) {
     val chat = home.chat
-    Text("You won't see messages or whispers from these people on this phone.", color = Look.quiet, fontSize = 14.sp)
+    Text("You won't see messages or whispers from these people, here or on the website.", color = Look.quiet, fontSize = 14.sp)
     NameList("Add a person", chat.ignored, { chat.ignore(it, true) }) { chat.ignore(it, false) }
 }
 
 @Composable
 private fun Notes(home: HomeActivity) {
     Text(
-        "Only you see these. They start with your tags from the site. To add one, tap someone's name in chat. Changes stay on this phone.",
+        "Only you see these. They are the same as your tags on the website. To add one, tap someone's name in chat.",
         color = Look.quiet, fontSize = 14.sp,
     )
     val tags = home.settings.tags

@@ -23,7 +23,10 @@ interface Link {
     fun send(name: String, data: JSONObject)
 
     /** Gives the reply on the main thread, or null if it couldn't be reached. */
-    fun fetch(path: String, post: Boolean = false, done: (String?) -> Unit)
+    fun fetch(path: String, post: Boolean = false, done: (String?) -> Unit) = ask(path, post, null) { _, body -> done(body) }
+
+    /** Also gives the web status, such as 200. It is 0 if the site couldn't be reached. */
+    fun ask(path: String, post: Boolean, body: String?, done: (status: Int, body: String?) -> Unit)
 }
 
 /**
@@ -86,22 +89,23 @@ class Site(
         session.close()
     }
 
-    private val waiting = HashMap<Int, (String?) -> Unit>()
+    private val waiting = HashMap<Int, (Int, String?) -> Unit>()
     private var nextRequest = 0
 
-    override fun fetch(path: String, post: Boolean, done: (String?) -> Unit) {
-        val port = port ?: return done(null)
+    override fun ask(path: String, post: Boolean, body: String?, done: (Int, String?) -> Unit) {
+        val port = port ?: return done(0, null)
         val id = nextRequest++
         waiting[id] = done
-        val request = JSONObject().put("id", id).put("path", path).put("post", post)
+        val request = JSONObject().put("id", id).put("path", path).put("post", post).put("body", body)
         port.postMessage(JSONObject().put("cmd", "fetch").put("text", request.toString()))
-        mainHandler.postDelayed({ waiting.remove(id)?.invoke(null) }, 20_000)
+        mainHandler.postDelayed({ waiting.remove(id)?.invoke(0, null) }, 20_000)
     }
 
     private fun answer(data: String) {
         val json = JSONObject(data)
         // Refusals come with a body that explains them, so only a failed connection counts as nothing.
-        waiting.remove(json.optInt("id"))?.invoke(if (json.optInt("status") == 0) null else json.optString("body"))
+        val status = json.optInt("status")
+        waiting.remove(json.optInt("id"))?.invoke(status, if (status == 0) null else json.optString("body"))
     }
 
     override fun send(name: String, data: JSONObject) = command("send", "$name $data")
@@ -114,6 +118,9 @@ class Site(
     fun changePlatform() = command("platform", "")
 
     fun reconnect() = command("reconnect", "")
+
+    /** Asks for everyone in chat. They arrive as a USERS event. */
+    fun askPeople() = command("people", "")
 
     fun reload() {
         if (session.isOpen) session.reload() else reopen()

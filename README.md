@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5-5aaeff?style=flat-square" alt="Version 1.5">
+  <img src="https://img.shields.io/badge/version-1.6-5aaeff?style=flat-square" alt="Version 1.6">
   <img src="https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 11 or newer">
   <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Written in Kotlin with Jetpack Compose">
 </p>
@@ -70,7 +70,7 @@ Turn on alerts in **You > Alerts**.
 
 - Whisper and mention alerts need the app running in the background. Swiping it away stops them until you open it again.
 - There are no moderator tools. Use **You > Website view** for those.
-- Ignored people, notes and chat settings you change in the app stay on the phone.
+- Chat settings, starred emotes, ignored people and notes are the same as on the website. A few settings, such as text size, are only for the phone.
 
 See [all known limits](docs/GUIDE.md#known-limits).
 

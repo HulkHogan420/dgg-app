@@ -2,6 +2,7 @@ package local.dgg.app
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -17,6 +18,8 @@ import kotlin.math.roundToInt
 
 class Person(
     val nick: String, val features: List<String>, val roles: List<String>, val tier: Int, val patreon: Boolean, val id: Long = 0,
+    /** The stream they are watching, such as kick/name. */
+    val watching: String? = null,
 ) {
     val isModerator get() = "MODERATOR" in roles || "ADMIN" in roles || "admin" in features || "moderator" in features
     val isSubscriber get() = tier > 0 || "subscriber" in features
@@ -87,6 +90,9 @@ class Poll(
     fun percent(i: Int) = if (total > 0) (votes[i] * 100f / total) else 0f
 }
 
+/** Someone in the list of people. */
+class Present(val nick: String, val features: List<String>, val watching: String?)
+
 /** What a user card shows. */
 class Card(val nick: String) {
     var details by mutableStateOf<JSONObject?>(null)
@@ -135,6 +141,12 @@ class Chat(private val home: HomeActivity) {
 
     /** While set, everyone else is dimmed. */
     var focus by mutableStateOf<String?>(null)
+
+    /** While on, people who watch something else are dimmed. */
+    var sameStream by mutableStateOf(false)
+
+    /** Everyone in chat. Null while the list is closed. */
+    var present by mutableStateOf<List<Present>?>(null)
 
     /** Set by the screen: old messages aren't trimmed while you are reading back. */
     var readingBack = false
@@ -198,11 +210,14 @@ class Chat(private val home: HomeActivity) {
                     val before = me?.nick
                     me = if (data == "null") null else person(JSONObject(data))
                     if (me?.nick != before) mutedUntil = 0
-                    loadIgnored(me?.nick != before)
+                    settings.use(me?.nick)
+                    syncedAt = SystemClock.elapsedRealtime()
+                    sync.run()
                     inbox.connected(me?.nick)
                 }
                 "UPDATEUSER" -> JSONObject(data).let { if (it.optString("nick") == me?.nick) me = person(it) }
                 "NAMES" -> names(JSONObject(data))
+                "USERS" -> if (present != null) present = Inbox.objectsIn(JSONArray(data)).map { Present(it.optString("nick"), strings(it, "features"), watching(it)) }
                 "REFRESHCHATASSETS" -> assets.load()
                 "RELOAD" -> mainHandler.postDelayed({ home.site.reconnect() }, (4000..30_000).random().toLong())
                 "PIN" -> pin(JSONObject(data))
@@ -327,16 +342,30 @@ class Chat(private val home: HomeActivity) {
     private val alertsWanted get() = !inHistory && (!home.visible || home.floating) && (!app.website || app.floating)
 
     private fun person(json: JSONObject): Person {
-        fun strings(name: String) = json.optJSONArray(name)?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
         val nick = json.optString("nick")
         nicks[nick.lowercase()] = nick
         val person = Person(
-            nick, strings("features"), strings("roles"),
-            json.optJSONObject("subscription")?.optInt("tier") ?: 0, json.optBoolean("patreonMember"), json.optLong("id"),
+            nick, strings(json, "features"), strings(json, "roles"),
+            json.optJSONObject("subscription")?.optInt("tier") ?: 0, json.optBoolean("patreonMember"), json.optLong("id"), watching(json),
         )
         seenPeople[nick.lowercase()] = person
         return person
     }
+
+    private fun strings(json: JSONObject, name: String) = json.optJSONArray(name)?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
+
+    private fun watching(json: JSONObject) = json.optJSONObject("watching")?.let { "${it.optString("platform")}/${it.optString("id")}".lowercase() }
+
+    /** Opens the list of everyone in chat, or brings it up to date. */
+    fun showPeople() {
+        if (present == null) present = emptyList()
+        home.site.askPeople()
+    }
+
+    /** What you are watching. The site knows it best, but not in the first moments. */
+    private val myStream get() = me?.watching ?: home.streams.current.removePrefix("#").lowercase().ifEmpty { "kick/destiny" }
+
+    fun watchesSame(person: Person?) = person != null && (isMe(person.nick) || person.watching == myStream)
 
     fun personNamed(nick: String): Person? = seenPeople[nick.lowercase()]
 
@@ -628,23 +657,14 @@ class Chat(private val home: HomeActivity) {
 
     // ---- People ---------------------------------------------------------------------------
 
-    private val prefs by lazy { home.getSharedPreferences("ignored", Context.MODE_PRIVATE) }
-
-    /** From your chat settings on the site. */
-    private var ignoredOnSite by mutableStateOf(emptySet<String>())
-    private var ignoredHere by mutableStateOf(emptySet<String>())
-    private var allowedHere = emptySet<String>()
+    private var ignoredNames = emptySet<String>()
     private var highlightNicks = emptySet<String>()
 
     /** Your name and any words you chose to highlight. */
     private var highlight: Regex? = null
 
-    fun isIgnored(nick: String): Boolean {
-        val name = nick.lowercase()
-        return name in ignoredHere || name in ignoredOnSite && name !in allowedHere
-    }
-
-    val ignored get() = (ignoredHere + ignoredOnSite).filter(::isIgnored).sorted()
+    fun isIgnored(nick: String) = nick.lowercase() in ignoredNames
+    val ignored get() = settings.ignored.sorted()
 
     /** For the lists of whispers and mentions. */
     fun hides(nick: String, text: String) = isIgnored(nick) || !isMe(nick) && hidesText(text)
@@ -655,6 +675,8 @@ class Chat(private val home: HomeActivity) {
 
     /** Runs whenever a setting changes, here or on the site. */
     fun settingsChanged() {
+        ignoredNames = settings.ignored.map(String::lowercase).toSet()
+        rows.removeAll { it is MessageRow && isIgnored(it.person.nick) }
         rows.removeAll { it is MessageRow && !isMe(it.person.nick) && hidesText(it.text) }
         highlightNicks = settings.people.map(String::lowercase).toSet()
         val all = listOfNotNull(me?.nick?.takeIf { settings.highlightMe }) + settings.words
@@ -667,50 +689,30 @@ class Chat(private val home: HomeActivity) {
         }
     }
 
-    private fun loadIgnored(newAccount: Boolean) {
-        ignoredHere = prefs.getStringSet("add", null).orEmpty().toSet()
-        allowedHere = prefs.getStringSet("remove", null).orEmpty().toSet()
-        val nick = me?.nick
-        // Start from the last known settings, so they work at once and even if the site doesn't answer.
-        if (newAccount) useSite(if (nick != null && nick == prefs.getString("siteNick", null)) Inbox.arrayOf(prefs.getString("siteSettings", null)) else null)
-        if (nick != null) askForSettings(nick, 4)
+    private val sync = SettingsSync({ home.link }, settings, { me?.nick }, { wait, what -> mainHandler.postDelayed(what, wait) }, EventLog::add)
+    private var syncedAt = 0L
+
+    private val saveSoon = Runnable { sync.run() }
+
+    /** Waits a moment, so several quick changes are saved in one go. */
+    fun settingsEdited() {
+        mainHandler.removeCallbacks(saveSoon)
+        mainHandler.postDelayed(saveSoon, 1000)
     }
 
-    private fun askForSettings(nick: String, tries: Int) {
-        if (me?.nick != nick) return
-        home.link.fetch("/api/chat/me/settings") { body ->
-            val list = Inbox.arrayOf(body)
-            when {
-                me?.nick != nick -> Unit
-                list != null -> {
-                    prefs.edit().putString("siteNick", nick).putString("siteSettings", body).apply()
-                    useSite(list)
-                }
-                tries > 1 -> mainHandler.postDelayed({ askForSettings(nick, tries - 1) }, 10_000)
-                else -> EventLog.add("Couldn't load your chat settings from the site")
-            }
-        }
-    }
-
-    private fun useSite(list: JSONArray?) {
-        settings.fromSite(list)
-        ignoredOnSite = settings.siteTexts("ignorenicks").map(String::lowercase).toSet()
-        removeIgnored()
+    /** Back in the app. Something may have been changed on the site. */
+    fun checkSettings() {
+        if (SystemClock.elapsedRealtime() - syncedAt < 60_000) return
+        syncedAt = SystemClock.elapsedRealtime()
+        sync.run(1)
     }
 
     /** After logging out. */
-    fun forgetSite() = prefs.edit().remove("siteNick").remove("siteSettings").apply()
-
-    private fun removeIgnored() = rows.removeAll { it is MessageRow && isIgnored(it.person.nick) }
+    fun forgetSite() = settings.forget()
 
     fun ignore(nick: String, on: Boolean) {
         if (on && (isMe(nick) || personNamed(nick)?.isBot == true)) return problem("You can't ignore $nick.")
-        val name = nick.lowercase()
-        ignoredHere = if (on) ignoredHere + name else ignoredHere - name
-        // Only needed to overrule the list saved on the site.
-        allowedHere = if (!on && name in ignoredOnSite) allowedHere + name else allowedHere - name
-        prefs.edit().putStringSet("add", ignoredHere).putStringSet("remove", allowedHere).apply()
-        if (on) removeIgnored()
+        settings.setInList(Settings.IGNORED, nick.lowercase(), on)
         notice(if (on) "Ignoring $nick." else "No longer ignoring $nick.")
     }
 

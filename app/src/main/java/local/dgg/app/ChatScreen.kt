@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -69,7 +70,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
@@ -124,7 +127,9 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
         Appear(chat.support.takeIf { it.isNotEmpty() && !tight }) { SupportBar(home) }
         Appear(chat.pinned.takeIf { !tight }) { PinnedBar(home, it, if (short) 100.dp else 220.dp) }
         Appear(poll) { PollCard(home, it, if (typing || short) 110.dp else 230.dp) }
-        Appear(chat.focus) { FocusBar(it) { chat.focus = null } }
+        Appear(chat.focus ?: "people watching the same stream".takeIf { chat.sameStream }) {
+            FocusBar(it) { if (chat.focus != null) chat.focus = null else chat.sameStream = false }
+        }
         Messages(home, Modifier.weight(1f)) { chosen = it }
         val left = secondsUntil(chat.mutedUntil)
         Composer(
@@ -162,11 +167,17 @@ private fun NowPlaying(home: HomeActivity, sleep: () -> Unit) {
                 if (own && streams.live.isNotEmpty()) LiveBadge()
                 val people = if (home.chat.people > 0) "%,d in chat".format(home.chat.people) else "Connecting…"
                 val state = if (own && streams.live.isEmpty()) "Offline · " else ""
-                Text(state + people, color = Look.quiet, fontSize = 12.sp)
+                Text(state + people, Modifier.clickable(enabled = home.chat.connected, onClickLabel = "Show who is in chat", onClick = home.chat::showPeople), color = Look.quiet, fontSize = 12.sp)
             }
         }
         if (home.chat.pinnedAway != null) IconButton(onClick = home.chat::showPin) {
             Icon(painterResource(R.drawable.ic_pin), "Show the pinned message again", Modifier.size(20.dp), tint = Look.quiet)
+        }
+        IconButton(onClick = home.chat::showPeople, enabled = home.chat.connected) {
+            Icon(painterResource(R.drawable.ic_people), "Who is in chat", Modifier.size(20.dp), tint = Look.quiet)
+        }
+        IconButton(onClick = { home.chat.sameStream = !home.chat.sameStream }) {
+            Icon(painterResource(R.drawable.ic_eye), "Highlight people watching the same stream", Modifier.size(20.dp), tint = if (home.chat.sameStream) Look.accent else Look.quiet)
         }
         IconButton(onClick = { home.chat.search = "" }) { Icon(painterResource(R.drawable.ic_search), "Search chat", tint = Look.quiet) }
         IconButton(onClick = sleep) {
@@ -327,8 +338,8 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
             val folded = row.removed && !row.shown
             val (text, pictures) = rich(home, if (folded) listOf(Words("<message removed>")) else row.tokens, null, row, folded)
             val focus = home.chat.focus
-            val dim = focus != null && !row.person.nick.equals(focus, true) &&
-                !(home.settings.focusMentions && row.text.contains(focus, true))
+            val dim = if (focus != null) !row.person.nick.equals(focus, true) && !(home.settings.focusMentions && row.text.contains(focus, true))
+            else home.chat.sameStream && !row.aboutMe && !home.chat.watchesSame(row.person)
             val tag = home.settings.tags[row.person.nick.lowercase()]
             Replayable { replay -> SwipeToReply({ home.chat.mention(row.person.nick) }) {
                 Column(
@@ -350,7 +361,10 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
             } }
         }
         is ComboRow -> Replayable { replay -> Row(
-            side.clickable(onClick = replay).padding(horizontal = 14.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
+            side.clickable(onClick = replay).alpha(
+                if (home.chat.focus == null && home.chat.sameStream && row.nicks.none { home.chat.watchesSame(home.chat.personNamed(it)) }) 0.35f else 1f,
+            ).padding(horizontal = 14.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             home.assets.emotes[row.emote]?.let { EmoteView(it, 1f, animate = !home.settings.stillEmotes, always = home.settings.alwaysMoving) }
             // The number jumps each time the combo grows.
@@ -465,7 +479,7 @@ fun rich(
                         }
                         is NameToken -> withLink(link(Color.Unspecified, bold = token.sure) { home.chat.openCard(token.nick) }) { append(token.text) }
                         is LinkToken -> {
-                            withLink(link(if (token.warn) Look.red else Look.accent) { home.openLink(token.url) }) {
+                            withLink(link(if (token.warn) Look.red else Look.accent) { home.tapLink(token) }) {
                                 append(if (fullLinks || token.text.length <= 90) token.text else token.text.take(40) + "…" + token.text.takeLast(40))
                             }
                             if (token.stream != null) {
@@ -631,6 +645,11 @@ fun EmotePicker(home: HomeActivity, pick: (String) -> Unit, close: () -> Unit) {
     val chat = home.chat
     var search by remember { mutableStateOf("") }
     val me = chat.me
+    val favorites = home.settings.favorites.toSet()
+    val buzz = LocalHapticFeedback.current
+    val starred = remember(search, home.assets.emotes, me, favorites) {
+        favorites.mapNotNull(home.assets.emotes::get).filter { it.name.contains(search, true) && (me == null || chat.canUse(me, it)) }
+    }
     val shown = remember(search, home.assets.emotes, me) {
         home.assets.emotes.values.filter { it.name.contains(search, true) && (me == null || chat.canUse(me, it)) }
             .sortedWith(compareBy({ !it.name.startsWith(search, true) }, { it.name.lowercase() }))
@@ -646,10 +665,23 @@ fun EmotePicker(home: HomeActivity, pick: (String) -> Unit, close: () -> Unit) {
                 inner()
             },
         )
+        Text("Hold an emote to star it", Modifier.padding(20.dp, 8.dp, 20.dp, 0.dp), color = Look.quiet, fontSize = 13.sp)
         LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().height(380.dp), contentPadding = PaddingValues(12.dp)) {
-            items(shown, key = { it.name }) { emote ->
+            fun heading(text: String) = item(key = "heading $text", span = { GridItemSpan(maxLineSpan) }) {
+                Text(text, Modifier.padding(4.dp, 6.dp), color = Look.quiet, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+
+            @OptIn(ExperimentalFoundationApi::class)
+            fun emotes(list: List<Emote>, where: String) = items(list, key = { "$where ${it.name}" }) { emote ->
+                val star = emote.name in favorites
                 Column(
-                    Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                    Modifier.clip(RoundedCornerShape(10.dp)).combinedClickable(
+                        onLongClickLabel = if (star) "Take the star off" else "Star it",
+                        onLongClick = {
+                            buzz.performHapticFeedback(HapticFeedbackType.LongPress)
+                            home.settings.setInList(Settings.FAVORITES, emote.name, !star)
+                        },
+                    ) {
                         pick(emote.name)
                         close()
                     }.padding(vertical = 8.dp, horizontal = 4.dp),
@@ -658,9 +690,15 @@ fun EmotePicker(home: HomeActivity, pick: (String) -> Unit, close: () -> Unit) {
                     Box(Modifier.height(40.dp), contentAlignment = Alignment.Center) {
                         EmoteView(emote, minOf(1f, 66f / emote.width), animate = false)
                     }
-                    Text(emote.name, color = Look.quiet, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text((if (star) "★ " else "") + emote.name, color = if (star) Look.gold else Look.quiet, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (starred.isNotEmpty()) {
+                heading("Your favorites")
+                emotes(starred, "star")
+                heading("All emotes")
+            }
+            emotes(shown, "all")
         }
     }
 }

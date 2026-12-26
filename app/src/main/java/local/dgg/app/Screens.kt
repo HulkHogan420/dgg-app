@@ -229,7 +229,9 @@ fun HomeScreen(home: HomeActivity) {
                     .clickable { home.panelHidden = false }.padding(horizontal = 8.dp, vertical = 20.dp),
             ) { Icon(painterResource(R.drawable.ic_chat), "Show chat", Modifier.size(22.dp), tint = Color.White) }
         }
+        home.chat.present?.let { PeopleSheet(home, it) }
         home.chat.card?.let { UserCard(home, it) }
+        home.preview?.let { PreviewSheet(home, it) }
     }
 }
 

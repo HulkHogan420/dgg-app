@@ -63,13 +63,16 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 ## Known limits
 
 - Alerts need Android's permission. Turn one on in You > Alerts and choose Allow.
-- Chat settings start from the ones on the site. Changes in the app stay on the phone.
-- Notes on people start from your tags on the site. Changes in the app stay on the phone.
-- Favourite emotes from the site aren't in the app yet. Use Website view.
+- Chat settings, starred emotes, highlights, ignored people and notes are your own ones from the site, and changes are saved there.
+  Without a connection they wait on the phone and are saved later.
+- The site saves all settings at once. If destiny.gg has been open in a browser for a while and you change a setting there,
+  it can undo something you just changed in the app. Reload that page first.
+- Text size, whispers in chat, moving emotes, banned messages, the title and the settings for a phone on its side are only for the phone.
+- Link previews load only when you tap a link. YouTube, X and well-known picture sites have one; other sites need
+  "Preview pictures from any website" in Chat settings. Posts on X are looked up through fxtwitter.com, as on the site.
 - Search covers what was said since the app connected, up to 3,000 messages.
 - A stream that stops and starts again within 30 minutes counts as the same one, so there is no second alert.
 - Gifts, Donations, Subscription and editing your details open the site's own pages.
-- Ignoring someone in the app stays on the phone. It does not change your list on the site.
 - Opening a conversation marks it as read, as on the site.
 - No moderator tools, such as muting or starting polls. Use Website view.
 - Whisper and mention alerts need the app running in the background. Swiping it away, a force-stop
@@ -87,6 +90,8 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 - `HomeActivity.kt`: the main screen's link to Android: floating video, fullscreen, settings
 - `Screens.kt`: colours, tabs, and the phone, sideways and tablet layouts. `Motion.kt`: animations
 - `StreamsScreen.kt`: Streams. `YouScreen.kt`: You, profile and settings
+- `Settings.kt`, `SettingsSync.kt`, `SiteCopy.kt`: chat settings and saving them to the site
+- `PeopleScreen.kt`: who is in chat. `Preview.kt`: what is behind a link
 - `ChatScreen.kt`: chat, message box, emote picker
 - `ChatParts.kt`: polls, donations, user card, swipe to reply. `WhispersScreen.kt`: whispers and mentions
 - `Inbox.kt`: loads and keeps whispers and mentions

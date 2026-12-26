@@ -236,9 +236,8 @@ class Demo : BroadcastReceiver() {
             "alertwhisper" -> { home.app.alerts.showWhisper("DemoPal", "psst, are you there?"); home.app.alerts.showWhisper("DemoPal", "hello?") }
             "alertmention" -> home.app.alerts.showMention("DemoNice mentioned you", "hey $me nice one")
             "nsfw" -> { say("DemoNice", "NSFW something"); say("DemoNice", "what the fuck https://example.com/${"a".repeat(120)}"); say("DemoNice", "$me hello DemoPal") }
-            "set" -> with(home.settings) { hideNsfw = true; censor = true; showTime = true; hideBadges = true; removed = Settings.REMOVE; words = listOf("banana") }
-            "unset" -> home.settings.followSite()
-            "settings" -> Log.i("Demo", with(home.settings) { "nsfw=$hideNsfw censor=$censor time=$showTime badges=${!hideBadges} removed=$removed words=${words.size} size=$size here=$changedHere" })
+            "set" -> with(home.settings) { hideNsfw = true; censor = true; showTime = true; hideBadges = true; removed = Settings.REMOVE; setInList(Settings.WORDS, "banana", true) }
+            "settings" -> Log.i("Demo", with(home.settings) { "nsfw=$hideNsfw censor=$censor time=$showTime badges=${!hideBadges} removed=$removed words=${words.size} size=$size waiting=${waiting.size} stars=$favorites" })
             "state" -> Log.i(
                 "Demo",
                 "unread=${home.inbox.unread} open=${home.inbox.open?.nick} msgs=${home.inbox.open?.messages?.size} " +
@@ -261,6 +260,19 @@ class Demo : BroadcastReceiver() {
             if (name == "PRIVMSG" && !data.getString("data").contains("refuse")) home.chat.handle("PRIVMSGSENT", "")
         }
 
+        /** Stands in for the settings saved on the site. */
+        var saved = """[["schemaversion",2],["newthing",{"a":[1,null]}],["ignorenicks",["demoignored"]],["customhighlight",["pineapple"]],["favoriteemotes",["LUL","OMEGALUL"]],["taggednicks",[["demoold","green"]]],["taggednotes",[["demoold","from the site"]]]]"""
+
+        override fun ask(path: String, post: Boolean, body: String?, done: (Int, String?) -> Unit) {
+            if (body != null) {
+                Log.i("Demo", "saved to the site: $body")
+                if (!settingsFail) saved = body
+                mainHandler.postDelayed({ done(if (settingsFail) 500 else 200, "") }, 300)
+                return
+            }
+            fetch(path, post) { done(if (it == null) 0 else 200, it) }
+        }
+
         override fun fetch(path: String, post: Boolean, done: (String?) -> Unit) {
             log += "${if (post) "POST " else ""}$path"
             val body = when {
@@ -274,7 +286,7 @@ class Demo : BroadcastReceiver() {
                 "/userinfo" in path -> """{"success":true,"data":{"id":5,"nick":"DemoNice","features":["subscriber","flair13"],"createdDate":"2016-03-08T01:48:44+00:00",
                     "bio":"Just a test person.","gender":"nonbinary","age":"25-34","watching":{"platform":"kick","id":"xqc"}}}"""
                 "/stalk" in path -> """{"success":true,"data":{"nick":"DemoNice","lines":[{"timestamp":1798138800,"text":"an older message"}]}}"""
-                "/me/settings" in path -> """[["ignorenicks",["demoignored"]],["customhighlight",["pineapple"]],["taggednicks",[["demoold","green"]]],["taggednotes",[["demoold","from the site"]]]]""".takeUnless { settingsFail }
+                "/me/settings" in path -> saved.takeUnless { settingsFail }
                 else -> """{"success":true}"""
             }
             mainHandler.postDelayed({ done(body) }, 300)

@@ -35,13 +35,24 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 /** Small web helper for public files. Call from a background thread. */
-fun download(url: String): ByteArray {
+fun download(url: String, limit: Int = Int.MAX_VALUE): ByteArray {
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.connectTimeout = 15_000
     connection.readTimeout = 15_000
     try {
         if (connection.responseCode != 200) error("HTTP ${connection.responseCode}")
-        return connection.inputStream.use { it.readBytes() }
+        if (limit == Int.MAX_VALUE) return connection.inputStream.use { it.readBytes() }
+        val bytes = java.io.ByteArrayOutputStream()
+        val part = ByteArray(16_384)
+        connection.inputStream.use {
+            var got = it.read(part)
+            while (got >= 0) {
+                bytes.write(part, 0, got)
+                if (bytes.size() > limit) error("Too big")
+                got = it.read(part)
+            }
+        }
+        return bytes.toByteArray()
     } finally {
         connection.disconnect()
     }

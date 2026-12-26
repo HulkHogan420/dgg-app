@@ -232,19 +232,23 @@ function startNative() {
     if (name === "JOIN" || name === "QUIT" || name === "USERSDELTA") return countPeople(name, JSON.parse(data));
     if (name === "NAMES") {
       const { users, connectioncount } = JSON.parse(data);
-      people = new Set(users.map((u) => u.nick.toLowerCase()));
+      people = new Map();
+      users.forEach(remember);
       return tell(name, JSON.stringify({ connectioncount, nicks: users.map((u) => u.nick) }));
     }
+    if (name === "UPDATEUSER" && people.has(JSON.parse(data).nick.toLowerCase())) remember(JSON.parse(data));
     if (name === "ME" && data === "null" && !checkedLogin) checkLogin();
     tell(name, data);
   }
 
-  let people = new Set();
+  /** Everyone in chat by lower case name, with only what the list of people shows. */
+  let people = new Map();
+  const remember = ({ nick, features, watching }) => people.set(nick.toLowerCase(), { nick, features, watching });
   let countTimer = 0;
   function countPeople(name, data) {
-    const added = name === "JOIN" ? [data] : data.added || [];
+    const added = name === "JOIN" ? [data] : data.users || data.added || [];
     const removed = name === "QUIT" ? [data] : data.removed || [];
-    added.forEach((u) => people.add(u.nick.toLowerCase()));
+    added.forEach(remember);
     removed.forEach((u) => people.delete(u.nick.toLowerCase()));
     // At most every few seconds, so a busy chat doesn't redraw the title all the time.
     countTimer = countTimer || setTimeout(() => {
@@ -284,13 +288,13 @@ function startNative() {
   }
 
   /** Whispers, mentions and user details come from the site's own data addresses. */
-  async function ask({ id, path, post }) {
+  async function ask({ id, path, post, body: sent }) {
     let status = 0;
     let body = "";
     try {
       if (!path.startsWith("/api/")) throw new Error("not a data address");
       const options = { credentials: "include" };
-      if (post) Object.assign(options, { method: "POST", headers: { "X-CSRF-Guard": "YEE" } });
+      if (post) Object.assign(options, { method: "POST", headers: { "X-CSRF-Guard": "YEE" }, ...(sent ? { body: sent } : {}) });
       const reply = await page.fetch(location.origin + path, cloneInto(options, page));
       status = reply.status;
       body = await reply.text();
@@ -306,6 +310,8 @@ function startNative() {
       else tell("ERR", JSON.stringify({ description: "notconnected" }));
     } else if (msg.cmd === "reconnect") {
       connectChat();
+    } else if (msg.cmd === "people") {
+      tell("USERS", JSON.stringify([...people.values()]));
     } else if (msg.cmd === "watch") {
       location.hash = msg.text;
     } else if (msg.cmd === "fetch") {

@@ -40,7 +40,7 @@ class HomeActivity : ComponentActivity() {
     val app get() = application as App
     val assets by lazy { Assets(applicationContext) }
     val streams = Streams { LiveCheck.runSoon(app) }
-    val settings by lazy { Settings(this) { chat.settingsChanged() } }
+    val settings by lazy { Settings(this, { chat.settingsChanged() }) { chat.settingsEdited() } }
     val chat by lazy { Chat(this) }
     val inbox by lazy { Inbox(this) }
     lateinit var site: Site
@@ -80,6 +80,15 @@ class HomeActivity : ComponentActivity() {
         panelHidden = false
         chat.search = null
         if (nick != null) inbox.openWith(nick) else tab = WATCH
+    }
+
+    /** A link being looked at before opening it. */
+    var preview by mutableStateOf<Preview?>(null)
+
+    /** Links to pictures, videos and posts show what's behind them first. */
+    fun tapLink(link: LinkToken) {
+        preview = if (link.warn) null else Preview.of(link, settings.previewAll)
+        preview?.load() ?: openLink(link.url)
     }
 
     /** The page open in the You tab. */
@@ -138,6 +147,7 @@ class HomeActivity : ComponentActivity() {
         if (sleepAt in 1..System.currentTimeMillis()) sleep.run()
         site.shown()
         inbox.seen()
+        chat.checkSettings()
         applyAlerts()
     }
 

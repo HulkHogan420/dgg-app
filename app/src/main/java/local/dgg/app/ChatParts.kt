@@ -244,10 +244,10 @@ fun PollCard(home: HomeActivity, poll: Poll, room: Dp) {
 }
 
 @Composable
-fun FocusBar(nick: String, stop: () -> Unit) = Row(
+fun FocusBar(who: String, stop: () -> Unit) = Row(
     Modifier.fillMaxWidth().background(Look.raised).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text("Highlighting $nick", Modifier.weight(1f), fontSize = 13.sp)
+    Text("Highlighting $who", Modifier.weight(1f), fontSize = 13.sp)
     TextButton(onClick = stop) { Text("Stop") }
 }
 
