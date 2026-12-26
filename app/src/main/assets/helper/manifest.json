@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "DGG site helper",
-  "version": "2.12",
+  "version": "2.13",
   "description": "Compact layout and status reports for the DGG app.",
   "browser_specific_settings": { "gecko": { "id": "helper@dgg.local" } },
   "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"],

@@ -187,7 +187,7 @@ function startNative() {
     }
     tell("CONNECTING", "");
     chat = new page.WebSocket("wss://chat." + location.hostname.replace(/^www\./, "") + "/ws");
-    giveUpIfStuck(chat);
+    const stuck = giveUpIfStuck(chat, failures);
     let openedAt = 0;
     const began = Date.now();
     const log = (text) => send({ type: "log", text: `Chat ${text} after ${Date.now() - began} ms` });
@@ -202,7 +202,7 @@ function startNative() {
     chat.onclose = (e) => {
       log(`closed (code ${e.code})`);
       failures = openedAt && Date.now() - openedAt > 30000 ? 0 : failures + 1;
-      const wait = 500 + Math.random() * Math.min(60000, 3000 * 2 ** failures);
+      const wait = 500 + Math.random() * (stuck.first ? 500 : Math.min(60000, 3000 * 2 ** failures));
       tell("CLOSE", String(Math.round(wait / 1000)));
       timer = setTimeout(connectChat, wait);
     };
@@ -265,23 +265,33 @@ function startNative() {
     if (me && me.ok) connectChat();
   }
 
-  /** Now and then a connection never opens. Closing it makes the usual retry happen. */
-  function giveUpIfStuck(socket) {
-    setTimeout(() => socket.readyState === 0 && socket.close(), 8000);
+  /**
+   * Now and then a connection never opens, mostly the first one after an update. Closing it makes the usual
+   * retry happen. The first try gets less time and a quick retry; later ones leave room for slow mobile data.
+   */
+  function giveUpIfStuck(socket, failures) {
+    const stuck = { first: false };
+    setTimeout(() => {
+      if (socket.readyState !== 0) return;
+      stuck.first = failures === 0;
+      socket.close();
+    }, failures ? 8000 : 3000);
+    return stuck;
   }
 
   let streams = null;
   let streamFailures = 0;
   function connectStreams() {
     streams = new page.WebSocket("wss://live." + location.hostname.replace(/^www\./, ""));
-    giveUpIfStuck(streams);
+    const stuck = giveUpIfStuck(streams, streamFailures);
     streams.onmessage = (e) => {
       streamFailures = 0;
       const { type, data } = JSON.parse(String(e.data));
       if (/:(streamInfo|embeds|hosting|videos|youtubeVods|events)$/.test(type)) tell(type, JSON.stringify(data));
     };
     streams.onclose = () => {
-      const wait = 500 + Math.random() * Math.min(60000, 2000 * 2 ** streamFailures++);
+      const wait = 500 + Math.random() * (stuck.first ? 500 : Math.min(60000, 2000 * 2 ** streamFailures));
+      streamFailures++;
       send({ type: "log", text: `Stream list disconnected, retrying in ${Math.round(wait / 1000)} s` });
       setTimeout(connectStreams, wait);
     };
