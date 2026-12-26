@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "DGG site helper",
-  "version": "2.8",
+  "version": "2.9",
   "description": "Compact layout and status reports for the DGG app.",
   "browser_specific_settings": { "gecko": { "id": "helper@dgg.local" } },
   "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"],
@@ -9,6 +9,12 @@
     {
       "matches": ["https://destiny.gg/*", "https://*.destiny.gg/*"],
       "js": ["helper.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://player.angelthump.com/*"],
+      "js": ["angelthump.js"],
       "all_frames": true,
       "run_at": "document_start"
     }

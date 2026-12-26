@@ -107,7 +107,8 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 - `Links.kt`: site addresses and link types
 - `Files.kt`: uploads and downloads
 - `Prompts.kt`: dialogs and dropdowns
-- `assets/helper/`: runs inside the site: compact layout, video only view, chat and stream data. Raise `version` in its manifest after
+- `assets/helper/`: runs inside the site: compact layout, video only view, chat and stream data.
+  `angelthump.js` runs in AngelThump's player and clears its buttons sooner. Raise `version` in its manifest after
   every change, or the app keeps using the old copy.
 - `src/demo/`: made-up chat events for testing, only built with `-Pdemo`. Once one has played, nothing is sent to
   the site until the app restarts. Install the normal build afterwards.
