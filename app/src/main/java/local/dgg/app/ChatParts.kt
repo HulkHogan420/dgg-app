@@ -149,6 +149,7 @@ fun EventCard(home: HomeActivity, row: EventRow, modifier: Modifier) {
                 val (text, pictures) = rich(home, row.tokens, null)
                 Text(text, Modifier.padding(top = 2.dp), fontSize = 15.sp, lineHeight = lineHeight(pictures), inlineContent = pictures)
             }
+            if (row.givenTo.isNotEmpty()) Text("To ${row.givenTo.joinToString()}", Modifier.padding(top = 2.dp), fontSize = 15.sp)
             if (row.kind == EventRow.Kind.WHISPER) Text("Tap to reply", color = Look.quiet, fontSize = 12.sp)
         }
     }

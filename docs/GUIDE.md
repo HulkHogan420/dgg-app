@@ -97,6 +97,7 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 - `Inbox.kt`: loads and keeps whispers and mentions
 - `Chat.kt`: understands chat messages. `Streams.kt`: stream lists and pasted links
 - `Settings.kt`: chat settings
+- `Drafts.kt`: puts emotes and names in at the cursor. `Whisper.kt`: keeps whispers that arrive while a conversation loads
 - `res/values/strings.xml`: the app's name. `res/drawable/ic_launcher_*.xml`: its icon
 - `Site.kt`: the hidden site page that plays video and carries chat
 - `Images.kt`: emote and badge lists, pictures and their animation

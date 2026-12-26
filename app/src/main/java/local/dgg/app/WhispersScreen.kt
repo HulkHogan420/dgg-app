@@ -173,6 +173,7 @@ private fun Mentions(home: HomeActivity) {
 private fun TalkScreen(home: HomeActivity, talk: Talk) {
     val inbox = home.inbox
     var picking by remember { mutableStateOf(false) }
+    val cursor = remember(talk) { Cursor() }
     val list = rememberLazyListState()
     LaunchedEffect(talk) { inbox.seen() }
     LaunchedEffect(talk.messages.lastOrNull()?.key) { list.scrollToItem(0) }
@@ -200,7 +201,7 @@ private fun TalkScreen(home: HomeActivity, talk: Talk) {
                 }
             }
         }
-        Composer(home, talk.draft, { talk.draft = it }, "Whisper to ${talk.nick}", { picking = true }) {
+        Composer(home, talk.draft, { talk.draft = it }, cursor, "Whisper to ${talk.nick}", { picking = true }) {
             val text = talk.draft.trim()
             if (text.isNotEmpty()) {
                 talk.error = home.chat.whisper(talk.nick, text)
@@ -208,7 +209,7 @@ private fun TalkScreen(home: HomeActivity, talk: Talk) {
             }
         }
     }
-    if (picking) EmotePicker(home, { talk.draft = withEmote(talk.draft, it) }) { picking = false }
+    if (picking) EmotePicker(home, { talk.draft = cursor.insert(talk.draft, it) }) { picking = false }
 }
 
 @Composable

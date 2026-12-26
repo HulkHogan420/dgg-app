@@ -24,13 +24,15 @@ for part in "kotlin-script-runtime/$version" kotlin-reflect "kotlin-daemon-embed
 compiler+=:$std:$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm):$(jar org.jetbrains/annotations)
 
 "$java" -Xmx900m -cp "$compiler" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -nowarn -cp "$std" -d "$work" \
-  tests/stand-ins/*.kt tests/*.kt "$code"/{SiteCopy,Settings,SettingsSync,EmoteShape}.kt
+  tests/stand-ins/*.kt tests/*.kt "$code"/{SiteCopy,Settings,SettingsSync,EmoteShape,Drafts,Whisper}.kt
 
 result=0
 echo "== Settings"
 "$java" -cp "$work:$std" local.dgg.app.SettingsTestKt || result=1
 echo "== Emote sizes"
 "$java" -cp "$work:$std" local.dgg.app.EmoteShapeTestKt || result=1
+echo "== Writing and whispers"
+"$java" -cp "$work:$std" local.dgg.app.WritingTestKt || result=1
 
 echo "== Reconnecting"
 browser=$(command -v chromium || command -v chromium-browser || command -v google-chrome || true)

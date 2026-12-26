@@ -28,11 +28,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -52,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -108,6 +109,7 @@ import kotlinx.coroutines.launch
 fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: Boolean) {
     val chat = home.chat
     var picking by remember { mutableStateOf(false) }
+    val cursor = remember { Cursor() }
     var chosen by remember { mutableStateOf<MessageRow?>(null) }
 
     var sleeping by remember { mutableStateOf(false) }
@@ -137,13 +139,13 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
         Messages(home, Modifier.weight(1f)) { chosen = it }
         val left = secondsUntil(chat.mutedUntil)
         Composer(
-            home, chat.draft, { chat.draft = it },
+            home, chat.draft, { chat.draft = it }, cursor,
             if (left > 0) "Muted for " + if (left < 3600) "${left / 60}:%02d".format(left % 60) else Chat.span(left) else "Message as ${chat.me?.nick}",
             { picking = true }, chat::send,
         )
     }
     if (sleeping) SleepDialog(home) { sleeping = false }
-    if (picking) EmotePicker(home, { chat.draft = withEmote(chat.draft, it) }) { picking = false }
+    if (picking) EmotePicker(home, { chat.draft = cursor.insert(chat.draft, it) }) { picking = false }
     chosen?.let { MessageMenu(home, it) { chosen = null } }
 }
 
@@ -287,10 +289,21 @@ private fun SearchScreen(home: HomeActivity, text: String) {
 @Composable
 private fun Messages(home: HomeActivity, modifier: Modifier, choose: (MessageRow) -> Unit) {
     val rows = home.chat.rows
-    val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     // The list is drawn from the bottom up, so 0 is the newest message.
-    var following by remember { mutableStateOf(true) }
+    // Coming back from the search or another tab, reading goes on where it was, however much was said since.
+    val list = remember {
+        val place = home.chat.place
+        val at = if (place == null) -1 else rows.indexOfLast { it.key == place.first }
+        if (place == null || at < 0) LazyListState() else LazyListState(rows.size - 1 - at, place.second)
+    }
+    val scope = rememberCoroutineScope()
+    var following by remember { mutableStateOf(list.firstVisibleItemIndex == 0) }
+    DisposableEffect(Unit) {
+        onDispose {
+            val lowest = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == list.firstVisibleItemIndex }?.key as? Long
+            home.chat.place = if (following || lowest == null) null else lowest to list.firstVisibleItemScrollOffset
+        }
+    }
     val moving by remember { derivedStateOf { list.isScrollInProgress } }
     // Only a finger stops the following. The list also moves by itself, to show what is new.
     val held by list.interactionSource.collectIsDraggedAsState()
@@ -373,7 +386,7 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
             } }
         }
         is ComboRow -> Replayable { replay -> Row(
-            side.clickable(onClick = replay).alpha(
+            side.background(if (row.spotlight != null) Look.gold.copy(alpha = 0.16f) else Color.Transparent).clickable(onClick = replay).alpha(
                 if (home.chat.focus == null && home.chat.sameStream && row.nicks.none { home.chat.watchesSame(home.chat.personNamed(it)) }) 0.35f else 1f,
             ).padding(horizontal = 14.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -390,6 +403,7 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
                 color = Look.accent, fontSize = 18.sp, fontWeight = FontWeight.Bold,
             )
             Text("  combo", color = Look.quiet, fontSize = 13.sp)
+            row.spotlight?.let { Text("  Spotlighted by $it", color = Look.gold, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         } }
         is NoticeRow -> Text(
             row.text,
@@ -565,7 +579,7 @@ private fun MessageMenu(home: HomeActivity, row: MessageRow, close: () -> Unit) 
 
 @Composable
 fun Composer(
-    home: HomeActivity, draft: String, change: (String) -> Unit, hint: String, pickEmote: () -> Unit, send: () -> Unit,
+    home: HomeActivity, draft: String, change: (String) -> Unit, cursor: Cursor, hint: String, pickEmote: () -> Unit, send: () -> Unit,
 ) {
     val chat = home.chat
     if (chat.me == null) {
@@ -579,12 +593,21 @@ fun Composer(
         return
     }
 
-    // Keeps the cursor in place. Text set from elsewhere, such as an emote, puts it at the end.
-    var field by remember { mutableStateOf(TextFieldValue(draft)) }
-    if (field.text != draft) field = TextFieldValue(draft, TextRange(draft.length))
+    // Keeps the cursor in place. Text set from elsewhere puts it at the end, and an emote right behind it.
+    var field by remember(cursor) { mutableStateOf(TextFieldValue(draft, TextRange(cursor.from.coerceAtMost(draft.length), cursor.to.coerceAtMost(draft.length)))) }
+    if (field.text != draft) field = TextFieldValue(draft, TextRange(cursor.after(draft)))
+    fun write(new: TextFieldValue) {
+        field = new
+        cursor.from = new.selection.start
+        cursor.to = new.selection.end
+        change(new.text)
+    }
 
     Column(Modifier.fillMaxWidth().background(Look.bar)) {
-        if (home.settings.suggest) Suggestions(home, draft, change)
+        if (home.settings.suggest && field.selection.collapsed) Suggestions(home, Drafts.word(field.text, field.selection.end)) { name ->
+            val (text, at) = Drafts.finish(field.text, field.selection.end, name)
+            write(TextFieldValue(text, TextRange(at)))
+        }
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Look.raised).heightIn(min = 44.dp),
@@ -592,7 +615,7 @@ fun Composer(
             ) {
                 BasicTextField(
                     value = field,
-                    onValueChange = { field = it; change(it.text) },
+                    onValueChange = ::write,
                     modifier = Modifier.weight(1f).padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
                     textStyle = TextStyle(color = Look.text, fontSize = 16.sp),
                     cursorBrush = SolidColor(Look.accent),
@@ -617,9 +640,8 @@ fun Composer(
 
 /** Matching emotes and names for the word being typed. */
 @Composable
-private fun Suggestions(home: HomeActivity, draft: String, change: (String) -> Unit) {
+private fun Suggestions(home: HomeActivity, word: String, use: (String) -> Unit) {
     val chat = home.chat
-    val word = draft.substringAfterLast(' ')
     val start = word.removePrefix("@")
     val found = remember(word, home.assets.emotes) {
         if (start.length < 2) return@remember emptyList<Pair<String, Emote?>>()
@@ -634,7 +656,7 @@ private fun Suggestions(home: HomeActivity, draft: String, change: (String) -> U
         found.forEach { (name, emote) ->
             Row(
                 Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(Look.raised)
-                    .clickable { change(draft.dropLast(word.length) + name + " ") }.padding(horizontal = 12.dp),
+                    .clickable { use(name) }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (emote != null) {
@@ -646,10 +668,6 @@ private fun Suggestions(home: HomeActivity, draft: String, change: (String) -> U
         }
     }
 }
-
-/** Adds an emote to a draft, with the spaces chat needs around it. */
-fun withEmote(draft: String, name: String) =
-    draft + (if (draft.isEmpty() || draft.endsWith(" ")) "" else " ") + name + " "
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

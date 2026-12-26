@@ -52,7 +52,11 @@ data class MessageRow(
         .joinToString("") { "%02x".format(it) }
 }
 
-data class ComboRow(override val key: Long, val emote: String, val count: Int, val nicks: Set<String>) : Row
+data class ComboRow(
+    override val key: Long, val emote: String, val count: Int, val nicks: Set<String>,
+    /** The names of its messages, in case one is given a spotlight, and who did that. */
+    val hashes: List<String>, val spotlight: String? = null,
+) : Row
 
 /** [about] is the person it concerns. Tapping it opens their card. */
 data class NoticeRow(override val key: Long, val text: String, val kind: Kind, val about: String? = null) : Row {
@@ -64,6 +68,8 @@ data class EventRow(
     override val key: Long, val title: String, val tokens: List<Token>, val kind: Kind, val nick: String? = null,
     /** A few words for the bar of recent support. */
     val short: String = "", val until: Long = 0, val cents: Int = 0, val tier: Int = 0,
+    /** Who got a gift to many people. */
+    val givenTo: List<String> = emptyList(),
 ) : Row {
     enum class Kind { WHISPER, DONATION, SUB, BROADCAST, NEWS }
 }
@@ -150,6 +156,9 @@ class Chat(private val home: HomeActivity) {
 
     /** Set by the screen: old messages aren't trimmed while you are reading back. */
     var readingBack = false
+
+    /** The message at the bottom of the screen while reading back, and how far it is scrolled. Kept while chat isn't on screen. */
+    var place: Pair<Long, Int>? = null
     val nicks = LinkedHashMap<String, String>()
 
     /** People who have said something, by lower case name. */
@@ -400,12 +409,16 @@ class Chat(private val home: HomeActivity) {
         val emote = assets.emotes[text]?.takeIf { !action && canUse(person, it) }
         if (emote != null) {
             if (last is ComboRow && last.emote == text) {
-                rows[rows.size - 1] = last.copy(count = last.count + 1, nicks = last.nicks + person.nick)
+                val hash = row.hash()
+                rows[rows.size - 1] = last.copy(
+                    count = last.count + 1, nicks = last.nicks + person.nick, hashes = last.hashes + hash, spotlight = last.spotlight ?: spotlights[hash],
+                )
                 return
             }
             // Only counts if theirs was shown as an emote too, not as a word they can't use or an action.
             if (last is MessageRow && !last.action && !last.removed && last.tokens.singleOrNull() == EmoteToken(text)) {
-                rows[rows.size - 1] = ComboRow(last.key, text, 2, setOf(last.person.nick, person.nick))
+                val hashes = listOf(last.hash(), row.hash())
+                rows[rows.size - 1] = ComboRow(last.key, text, 2, setOf(last.person.nick, person.nick), hashes, hashes.firstNotNullOfOrNull(spotlights::get))
                 return
             }
         }
@@ -541,9 +554,16 @@ class Chat(private val home: HomeActivity) {
         spotlights[json.optString("key")] = json.optString("spotlightedBy")
     }
 
-    private fun showSpotlights() = changeMessages {
-        val by = if (spotlights.isEmpty()) null else spotlights[it.hash()]
-        if (by != it.spotlight) it.copy(spotlight = by) else it
+    private fun showSpotlights() {
+        changeMessages {
+            val by = if (spotlights.isEmpty()) null else spotlights[it.hash()]
+            if (by != it.spotlight) it.copy(spotlight = by) else it
+        }
+        for (i in rows.indices) {
+            val row = rows[i] as? ComboRow ?: continue
+            val by = row.hashes.firstNotNullOfOrNull(spotlights::get)
+            if (by != row.spotlight) rows[i] = row.copy(spotlight = by)
+        }
     }
 
     // ---- Donations and subs ---------------------------------------------------------------
@@ -598,9 +618,7 @@ class Chat(private val home: HomeActivity) {
         val i = rows.indexOfLast { it.key == gift.key }
         if (i < 0) return false
         val row = rows[i] as EventRow
-        val named = (row.tokens.lastOrNull() as? Words)?.text?.takeIf { it.startsWith(GIFTED_TO) }
-        val rest = if (named == null) row.tokens else row.tokens.dropLast(1)
-        rows[i] = row.copy(tokens = rest + Words(if (named == null) GIFTED_TO + to else "$named, $to"))
+        rows[i] = row.copy(givenTo = row.givenTo + to)
         return true
     }
 
@@ -808,12 +826,14 @@ class Chat(private val home: HomeActivity) {
         }
         val whisper = whisperedLast
         whisperedLast = null
-        if (whisper != null) inbox.refused(whisper.first, whisper.second, text)
+        val shown = whisper != null && inbox.refused(whisper.first, whisper.second, text)
         if (whisper != null && (!home.visible || home.floating)) app.alerts.replyFailed(whisper.first, text)
-        if (whisper != null && home.tab == HomeActivity.WHISPERS) return
+        if (shown && home.tab == HomeActivity.WHISPERS) return
         problem(text)
         // Give a rejected message back instead of losing it.
-        if (draft.isEmpty() && code != "duplicate") draft = lastSent
+        // A whisper goes back with its name in front, so it can't end up in chat by accident.
+        val back = if (whisper == null || shown) lastSent else "/w ${whisper.first} ${whisper.second}"
+        if (draft.isEmpty() && code != "duplicate") draft = back
         lastSent = ""
     }
 
@@ -914,7 +934,6 @@ class Chat(private val home: HomeActivity) {
     }
 
     companion object {
-        private const val GIFTED_TO = "To "
         private val nsfw = Regex("""\bNSFW\b""", RegexOption.IGNORE_CASE)
         private val nsfl = Regex("""\bNSFL\b""", RegexOption.IGNORE_CASE)
         private val warning = Regex("""\b(NSFW|NSFL|SPOILERS)\b""", RegexOption.IGNORE_CASE)

@@ -26,8 +26,6 @@ fun timeOf(value: Any?): Long = when (value) {
 
 data class Conversation(val nick: String, val last: String, val time: Long, val fromMe: Boolean, val unread: Int)
 
-data class Whisper(val key: Long, val fromMe: Boolean, val text: String, val time: Long, val tokens: List<Token>, val failed: Boolean = false)
-
 /** One open conversation. */
 class Talk(val nick: String) {
     /** Oldest first. */
@@ -188,6 +186,7 @@ class Inbox(private val home: HomeActivity) {
         thread.loading = true
         thread.error = null
         val start = if (older) thread.messages.count { !it.failed } else 0
+        val since = nextKey
         home.link.fetch("/api/messages/usr/${Uri.encode(thread.nick)}/inbox?s=$start") { body ->
             thread.loading = false
             val list = arrayOf(body)
@@ -198,7 +197,11 @@ class Inbox(private val home: HomeActivity) {
             val loaded = objectsIn(list).reversed().map { json ->
                 whisper(json.optString("from").equals(account, true), json.optString("message"), timeOf(json.opt("timestamp")))
             }
-            if (!older) thread.messages.clear()
+            if (!older) {
+                val fresh = arrivals(thread.messages, loaded, since)
+                thread.messages.clear()
+                thread.messages.addAll(fresh)
+            }
             thread.messages.addAll(0, loaded)
             thread.more = loaded.size >= PAGE
             markRead(thread.nick)
@@ -236,14 +239,15 @@ class Inbox(private val home: HomeActivity) {
         update(nick, { it.copy(last = text, time = now, fromMe = true) }, toTop = true)
     }
 
-    /** Chat refused the last whisper. Gives the text back so it isn't lost. */
-    fun refused(nick: String, text: String, why: String) {
+    /** Chat refused the last whisper. Gives the text back so it isn't lost. False if that conversation isn't open. */
+    fun refused(nick: String, text: String, why: String): Boolean {
         listed = false
-        val thread = open?.takeIf { it.nick.equals(nick, true) } ?: return
+        val thread = open?.takeIf { it.nick.equals(nick, true) } ?: return false
         val i = thread.messages.indexOfLast { it.fromMe && it.text == text }
         if (i >= 0) thread.messages[i] = thread.messages[i].copy(failed = true)
         thread.error = why
         if (thread.draft.isEmpty()) thread.draft = text
+        return true
     }
 
     // ---- Mentions -------------------------------------------------------------------------

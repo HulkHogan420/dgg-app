@@ -5,7 +5,7 @@
 A blank result means it has not been tested yet.
 
 Some parts can be tested on a computer, without a phone. Build the app once, then run `tests/run.sh`. It checks saving
-chat settings to a made-up site, emote sizes, and reconnecting to chat. The last one needs Chromium or Chrome.
+chat settings to a made-up site, emote sizes, writing at the cursor, whispers that arrive while a conversation loads, and reconnecting to chat. The last one needs Chromium or Chrome.
 
 Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 
