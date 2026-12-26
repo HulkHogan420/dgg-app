@@ -24,6 +24,10 @@ class Happening(val name: String, val about: String, val where: String, val link
 class Streams(private val wentLive: () -> Unit) {
     var loaded by mutableStateOf(false)
         private set
+
+    /** The list hasn't come after a few tries. */
+    var waiting by mutableStateOf(false)
+        private set
     var title by mutableStateOf("")
         private set
 
@@ -59,7 +63,9 @@ class Streams(private val wentLive: () -> Unit) {
 
     fun handle(event: String, data: String) {
         try {
-            when (event.substringAfter(':')) {
+            val what = event.substringAfter(':')
+            waiting = what == "waiting"
+            when (what) {
                 "streamInfo" -> info(JSONObject(data).getJSONObject("streams"))
                 "hosting" -> hosting = if (data.startsWith("{")) embed(JSONObject(data)) else null
                 "embeds" -> watched = objects(data).mapNotNull(::embed).distinctBy { it.hash }.sortedByDescending { it.watchers }

@@ -125,6 +125,7 @@ private fun About(streams: Streams) {
         if (streams.title.isNotEmpty()) Text(streams.title, fontSize = 14.sp)
         val now = System.currentTimeMillis()
         val state = when {
+            !streams.loaded && streams.waiting -> "Destiny.gg isn't sending the list right now. Trying again…"
             !streams.loaded -> "Loading…"
             live -> listOfNotNull(
                 "Live on " + streams.live.joinToString(" and ", transform = ::platformName),

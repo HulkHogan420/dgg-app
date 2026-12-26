@@ -291,7 +291,8 @@ function startNative() {
     };
     streams.onclose = () => {
       const wait = 500 + Math.random() * (stuck.quick ? 500 : Math.min(60000, 2000 * 2 ** streamFailures));
-      streamFailures++;
+      // The site refuses for a while after many connections from one home, so say why the list is empty.
+      if (++streamFailures > 2) tell("dggApi:waiting", "");
       send({ type: "log", text: `Stream list disconnected, retrying in ${Math.round(wait / 1000)} s` });
       setTimeout(connectStreams, wait);
     };

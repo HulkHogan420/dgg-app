@@ -3,7 +3,7 @@
 <meta charset=utf-8><body><script>
 function run(plan){ let now=0,q=[],out=[],n={chat:0,live:0};
  const setTimeout=(f,ms)=>{const t={f,at:now+ms};q.push(t);return t}, clearTimeout=t=>{q=q.filter(x=>x!==t)}, Date={now:()=>now};
- const tell=()=>{},send=()=>{},receive=()=>{},location={hostname:"www.destiny.gg"}; let heardAt=0;
+ const tell=e=>{if(e==="dggApi:waiting")out.push("waiting@"+Math.round(now/100)/10)},send=()=>{},receive=()=>{},location={hostname:"www.destiny.gg"}; let heardAt=0;
  class WebSocket{constructor(u){this.k=u.includes("chat")?"chat":"live";const d=plan(n[this.k]++,now);this.readyState=0;out.push(this.k+" try@"+Math.round(now/100)/10);
   if(d>=0)setTimeout(()=>{if(this.readyState===0){this.readyState=1;out.push(this.k+" OPEN@"+Math.round(now/100)/10);this.onopen&&this.onopen()}},d);
   if(d===-2)setTimeout(()=>this.close(),20)}
@@ -23,4 +23,7 @@ for(const [w,p,most] of S){const t=[];for(let k=0;k<200;k++){const o=run(p);t.pu
 // Here a single run can be unlucky with its waits, so the middle one counts.
 for(const [w,p] of [["always stuck: doesn't hammer the site",()=>-1],["no internet: doesn't hammer the site",()=>-2]]){const n=[];for(let k=0;k<200;k++)n.push(run(p).filter(x=>x.startsWith("chat try")).length);
  n.sort((a,b)=>a-b);ok(w,n[100]>=5&&n[100]<=14,"usually "+n[100]+" tries in 200 s, may be 5 to 14")}
+// After a few refusals the app should say so, but not over one slow start.
+{const says=p=>{let c=0;for(let k=0;k<200;k++)if(run(p).some(x=>x.startsWith("waiting")))c++;return c};
+ const all=says(()=>-2),none=says(()=>200),one=says(i=>i?200:-1);ok("says when the list is refused",all===200,all+" of 200");ok("says nothing when all is well",none===0,none+" of 200");ok("says nothing after one stuck try",one===0,one+" of 200")}
 document.body.textContent="\n"+r+(bad?bad+" WRONG":"ALL GOOD")+"\n"</script>
