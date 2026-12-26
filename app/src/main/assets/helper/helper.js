@@ -192,10 +192,13 @@ function startNative() {
     const began = Date.now();
     const log = (text) => send({ type: "log", text: `Chat ${text} after ${Date.now() - began} ms` });
     chat.onopen = () => {
-      openedAt = Date.now();
+      openedAt = heardAt = Date.now();
       log("opened");
     };
-    chat.onmessage = (e) => receive(String(e.data));
+    chat.onmessage = (e) => {
+      heardAt = Date.now();
+      receive(String(e.data));
+    };
     chat.onclose = (e) => {
       log(`closed (code ${e.code})`);
       failures = openedAt && Date.now() - openedAt > 30000 ? 0 : failures + 1;
@@ -204,6 +207,22 @@ function startNative() {
       timer = setTimeout(connectChat, wait);
     };
   }
+
+  // Switching between Wi-Fi and mobile data can kill a connection without closing it. Chat always
+  // says something within a minute or so, if only to check that we're here.
+  let heardAt = 0;
+  let lookedAt = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    // The phone slept, so silence means little yet. Give it a moment to catch up.
+    if (now - lookedAt > 45000) heardAt = Math.max(heardAt, now - 90000);
+    lookedAt = now;
+    if (!chat || chat.readyState !== 1 || now - heardAt < 120000) return;
+    send({ type: "log", text: "Chat went silent, so connecting again" });
+    connectChat();
+    // The list of streams was on the same network. Closing it makes the usual retry happen.
+    if (streams) streams.close();
+  }, 15000);
 
   function receive(line) {
     const name = line.split(" ", 1)[0];

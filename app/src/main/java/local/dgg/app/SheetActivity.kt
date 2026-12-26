@@ -11,6 +11,7 @@ import android.view.WindowInsets
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -140,7 +141,13 @@ class SheetActivity : Activity() {
     }
 
     private inner class Content : GeckoSession.ContentDelegate {
-        override fun onExternalResponse(session: GeckoSession, response: WebResponse) = files.save(response) {}
+        override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+            toast("Downloading")
+            files.save(response, ::toast)
+        }
+
+        private fun toast(text: String) = Toast.makeText(this@SheetActivity, text, Toast.LENGTH_LONG).show()
+
         override fun onCloseRequest(session: GeckoSession) = finish()
         override fun onCrash(session: GeckoSession) = finish()
         override fun onKill(session: GeckoSession) = finish()

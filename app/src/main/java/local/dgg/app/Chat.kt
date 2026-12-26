@@ -366,13 +366,14 @@ class Chat(private val home: HomeActivity) {
         said += row
         if (said.size > 3000) said.removeFirst()
         val last = rows.lastOrNull()
-        val emote = assets.emotes[text]?.takeIf { canUse(person, it) }
+        val emote = assets.emotes[text]?.takeIf { !action && canUse(person, it) }
         if (emote != null) {
             if (last is ComboRow && last.emote == text) {
                 rows[rows.size - 1] = last.copy(count = last.count + 1, nicks = last.nicks + person.nick)
                 return
             }
-            if (last is MessageRow && last.text == text && !last.removed) {
+            // Only counts if theirs was shown as an emote too, not as a word they can't use or an action.
+            if (last is MessageRow && !last.action && !last.removed && last.tokens.singleOrNull() == EmoteToken(text)) {
                 rows[rows.size - 1] = ComboRow(last.key, text, 2, setOf(last.person.nick, person.nick))
                 return
             }
@@ -403,7 +404,7 @@ class Chat(private val home: HomeActivity) {
             if (words.isNotEmpty()) result += Words(words.toString())
             words.clear()
         }
-        val warn = Regex("""\b(NSFW|NSFL|SPOILERS)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val warn = warning.containsMatchIn(text)
         text.split(' ').forEachIndexed { i, word ->
             if (i > 0) words.append(' ')
             val emote = assets.emotes[word]
@@ -460,6 +461,10 @@ class Chat(private val home: HomeActivity) {
     /** Messages that arrived before the emote list did get their pictures now. */
     fun emotesChanged() {
         changeMessages { it.copy(tokens = tokens(it.text, it.person)) }
+        for (i in rows.indices) {
+            val row = rows[i] as? EventRow ?: continue
+            rows[i] = row.copy(tokens = row.tokens.flatMap { if (it is Words) tokens(it.text, null) else listOf(it) })
+        }
         pinned = pinned?.let { Pinned(it.id, it.nick, it.text, tokens(it.text, null)) }
         pinnedAway = pinnedAway?.let { Pinned(it.id, it.nick, it.text, tokens(it.text, null)) }
     }
@@ -646,7 +651,7 @@ class Chat(private val home: HomeActivity) {
 
     private fun hidesText(text: String) = settings.hideNsfw && nsfw.containsMatchIn(text) ||
         settings.hideNsfl && nsfl.containsMatchIn(text) ||
-        settings.hideMentionsOfIgnored && text.lowercase().split(Regex("""[^\w]+""")).any { it.isNotEmpty() && isIgnored(it) }
+        settings.hideMentionsOfIgnored && text.lowercase().split(notWord).any { it.isNotEmpty() && isIgnored(it) }
 
     /** Runs whenever a setting changes, here or on the site. */
     fun settingsChanged() {
@@ -908,6 +913,8 @@ class Chat(private val home: HomeActivity) {
         private const val GIFTED_TO = "To "
         private val nsfw = Regex("""\bNSFW\b""", RegexOption.IGNORE_CASE)
         private val nsfl = Regex("""\bNSFL\b""", RegexOption.IGNORE_CASE)
+        private val warning = Regex("""\b(NSFW|NSFL|SPOILERS)\b""", RegexOption.IGNORE_CASE)
+        private val notWord = Regex("""\W+""")
         private val quiet = setOf("ERR", "PRIVMSGSENT", "VOTECOUNTED", "VOTECAST")
 
         /** Such as "10 minutes" or "2 days". */

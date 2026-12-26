@@ -11,8 +11,8 @@ android {
         applicationId = "local.dgg.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.4"
+        versionCode = 10
+        versionName = "1.5"
     }
     // Test builds can be looked into from a computer. The normal app can't.
     buildTypes { getByName("debug") { isDebuggable = project.hasProperty("demo") } }

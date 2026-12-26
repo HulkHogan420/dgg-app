@@ -63,3 +63,6 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | `/stalk /mentions /showpoll /baninfo /help` | Do what they do on the site | |
 | Website view | Opens with chat logged in | Pass |
 | Scripts in Website view | `test-scripts/1-frame-test.user.js` labels PAGE and CHAT; `2-broken.user.js` can be recovered with "Turn all scripts OFF" | |
+| Chat dies without closing, such as leaving Wi-Fi | It reconnects by itself within about two minutes | Pass with a sped-up clock in a browser; not yet tried on a phone |
+| The same word or emote by several people | Only emotes become one line with a count | Not tried on a phone yet |
+| Download from the login or profile page | Says that it is downloading, and where it was saved | Not tried on a phone yet |
