@@ -202,7 +202,7 @@ function startNative() {
     chat.onclose = (e) => {
       log(`closed (code ${e.code})`);
       failures = openedAt && Date.now() - openedAt > 30000 ? 0 : failures + 1;
-      const wait = 500 + Math.random() * (stuck.first ? 500 : Math.min(60000, 3000 * 2 ** failures));
+      const wait = 500 + Math.random() * (stuck.quick ? 500 : Math.min(60000, 3000 * 2 ** failures));
       tell("CLOSE", String(Math.round(wait / 1000)));
       timer = setTimeout(connectChat, wait);
     };
@@ -266,16 +266,16 @@ function startNative() {
   }
 
   /**
-   * Now and then a connection never opens, mostly the first one after an update. Closing it makes the usual
-   * retry happen. The first try gets less time and a quick retry; later ones leave room for slow mobile data.
+   * Now and then a connection never opens. Closing it makes the usual retry happen, and quickly the first few
+   * times, as sooner or later one works. Later tries get longer, to leave room for slow mobile data.
    */
   function giveUpIfStuck(socket, failures) {
-    const stuck = { first: false };
+    const stuck = { quick: false };
     setTimeout(() => {
       if (socket.readyState !== 0) return;
-      stuck.first = failures === 0;
+      stuck.quick = failures < 6;
       socket.close();
-    }, failures ? 8000 : 3000);
+    }, [3000, 3000, 6000][failures] || 8000);
     return stuck;
   }
 
@@ -290,7 +290,7 @@ function startNative() {
       if (/:(streamInfo|embeds|hosting|videos|youtubeVods|events)$/.test(type)) tell(type, JSON.stringify(data));
     };
     streams.onclose = () => {
-      const wait = 500 + Math.random() * (stuck.first ? 500 : Math.min(60000, 2000 * 2 ** streamFailures));
+      const wait = 500 + Math.random() * (stuck.quick ? 500 : Math.min(60000, 2000 * 2 ** streamFailures));
       streamFailures++;
       send({ type: "log", text: `Stream list disconnected, retrying in ${Math.round(wait / 1000)} s` });
       setTimeout(connectStreams, wait);

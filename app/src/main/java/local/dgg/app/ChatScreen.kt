@@ -345,7 +345,7 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
                 Column(
                     side.background(
                         when {
-                            row.spotlight != null -> Look.gold.copy(alpha = 0.16f)
+                            row.spotlight != null && !folded -> Look.gold.copy(alpha = 0.16f)
                             row.aboutMe -> Look.accentDeep.copy(alpha = 0.6f)
                             else -> Color.Transparent
                         },
@@ -355,7 +355,7 @@ private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) 
                         .combinedClickable(onLongClick = { choose(row) }) { if (row.removed) home.chat.reveal(row) else replay() }
                         .padding(horizontal = 14.dp, vertical = 3.dp),
                 ) {
-                    row.spotlight?.let { Text("Spotlighted by $it", color = Look.gold, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                    row.spotlight?.takeIf { !folded }?.let { Text("Spotlighted by $it", color = Look.gold, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                     Text(text, fontSize = 15.sp, lineHeight = lineHeight(pictures), inlineContent = pictures)
                 }
             } }

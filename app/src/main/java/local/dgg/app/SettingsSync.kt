@@ -66,7 +66,10 @@ class SettingsSync(
     private fun retry(tries: Int, what: String) {
         asking = false
         log("Couldn't $what the site")
-        if (tries > 1) later(10_000) { run(tries - 1) }
+        // Something changed in the meantime, so that deserves tries of its own.
+        val left = if (again) 4 else tries - 1
+        again = false
+        if (left > 0) later(10_000) { run(left) }
     }
 
     private companion object {
