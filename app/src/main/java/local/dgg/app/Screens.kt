@@ -196,8 +196,8 @@ fun HomeScreen(home: HomeActivity) {
                     places.SaveableStateProvider(shown) {
                         when (shown) {
                             HomeActivity.WATCH -> {
-                                val needed = !short || home.streams.current.isNotEmpty() || home.streams.live.size > 1
-                                ChatScreen(home, showTitle = !typing && needed, typing, short)
+                                // It also has the buttons for search and people, and hides itself after a moment.
+                                ChatScreen(home, showTitle = !typing, typing, short)
                             }
                             HomeActivity.STREAMS -> StreamsScreen(home, watch)
                             HomeActivity.WHISPERS -> WhispersScreen(home)

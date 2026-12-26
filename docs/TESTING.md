@@ -34,8 +34,8 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | Log out, then log in | Login page closes itself and chat reconnects as you | |
 | Title row | Goes away after 8 seconds; the thin line brings it back; "Keep the title showing" keeps it | Pass |
 | Rainbow names | Tier 5 names show every colour, in chat and on their card | Pass in chat; the card is untested |
-| Settings, stars, notes and ignoring saved to the site | Only what changed is different there | Pass on the laptop with a made-up site, also offline and with errors; not on a phone yet |
-| Who is in chat, same stream, starred emotes, link previews | | Not on a phone yet |
+| Settings, stars, notes and ignoring saved to the site | Only what changed is different there | Pass on the laptop with a made-up site, also offline and with errors; on a phone, loading them from the site passes |
+| Who is in chat, same stream, starred emotes, link previews | | Pass; of the links, only YouTube was tried |
 | Ignore from a held message | Their messages go, and they are in You > Ignored | Pass with a made-up person; the Ignored page is untested |
 | linkers.ooo and AngelThump | Named properly in Streams, and play with sound | Pass, by typing `linkers/name` and `angelthump/name`. AngelThump took up to 40 seconds on a slow evening. Both float |
 | AngelThump buttons | A loading circle shows instead of the big play button, and the controls go 3 seconds after a touch | Pass on the phone with a real stream |

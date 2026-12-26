@@ -365,7 +365,9 @@ class Chat(private val home: HomeActivity) {
     /** What you are watching. The site knows it best, but not in the first moments. */
     private val myStream get() = me?.watching ?: home.streams.current.removePrefix("#").lowercase().ifEmpty { "kick/destiny" }
 
-    fun watchesSame(person: Person?) = person != null && (isMe(person.nick) || person.watching == myStream)
+    fun watchesSame(person: Person?) = person != null && (isMe(person.nick) || person.watching == myStream ||
+        // Nothing is on, so those who watch nothing are in the same place.
+        person.watching == null && me?.watching == null && home.streams.current.isEmpty())
 
     fun personNamed(nick: String): Person? = seenPeople[nick.lowercase()]
 
