@@ -287,6 +287,8 @@ private fun SmallTabs(home: HomeActivity, shown: List<Int>, open: Int, choose: (
 
 fun platformName(id: String) = when (id.substringBefore('-')) {
     "youtube" -> "YouTube"
+    "linkers" -> "linkers.ooo"
+    "angelthump" -> "AngelThump"
     else -> id.substringBefore('-').replaceFirstChar(Char::uppercase)
 }
 

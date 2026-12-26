@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.3-5aaeff?style=flat-square" alt="Version 1.3">
+  <img src="https://img.shields.io/badge/version-1.4-5aaeff?style=flat-square" alt="Version 1.4">
   <img src="https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 11 or newer">
   <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Written in Kotlin with Jetpack Compose">
 </p>
@@ -61,6 +61,7 @@ To build it yourself, see [the guide](docs/GUIDE.md#build-and-install).
 | Hold a message | Mention, whisper, about or copy |
 | Hold a stream | Watch, share in chat, open outside or copy |
 | Turn the phone sideways | Video and chat side by side |
+| Tap the thin line under the video | The title, search and sleep timer come back |
 | Go home during a video | The video floats |
 
 Turn on alerts in **You > Alerts**.

@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -261,7 +262,8 @@ fun UserCard(home: HomeActivity, card: Card) {
     fun text(name: String) = (details?.opt(name) as? String)?.ifBlank { null }
     val features = details?.optJSONArray("features")?.let { a -> List(a.length()) { a.optString(it) } } ?: person?.features.orEmpty()
     val flairs = home.assets.flairs.filter { it.name in features }
-    val color = flairs.firstNotNullOfOrNull { it.color }?.let(::Color) ?: Look.text
+    val look = flairs.nameLook()
+    val color = look.color
     val isMe = card.nick.equals(chat.me?.nick, true)
 
     var writing by remember { mutableStateOf(false) }
@@ -276,7 +278,7 @@ fun UserCard(home: HomeActivity, card: Card) {
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(card.nick, color = color, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (look?.rainbow == true) rainbow(card.nick) else AnnotatedString(card.nick), color = color, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     val joined = timeOf(text("createdDate"))
                     val under = when {
                         card.problem != null -> card.problem

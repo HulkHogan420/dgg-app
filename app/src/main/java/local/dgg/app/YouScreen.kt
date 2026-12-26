@@ -278,6 +278,7 @@ private fun ChatSettings(home: HomeActivity) {
         Toggle("Show whole links", "Long ones are shortened otherwise", s.fullLinks) { s.fullLinks = it }
         Toggle("Show whispers in chat", null, s.whispersInChat) { s.whispersInChat = it }
         Toggle("Start polls folded", null, s.foldPolls) { s.foldPolls = it }
+        Toggle("Keep the title showing", "Otherwise it goes away after a few seconds. Tap the thin line under the video to bring it back", s.titleStays) { s.titleStays = it }
         Toggle("Suggest names and emotes", "While you type", s.suggest) { s.suggest = it }
     }
     Group {

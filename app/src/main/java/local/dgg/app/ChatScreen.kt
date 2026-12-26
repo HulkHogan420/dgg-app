@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -102,9 +103,21 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
     var picking by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<MessageRow?>(null) }
 
+    var sleeping by remember { mutableStateOf(false) }
+    // Shown for a moment, and again for each new stream.
+    var titleOpen by remember(home.streams.current) { mutableStateOf(true) }
+    val stays = home.settings.titleStays
+    LaunchedEffect(titleOpen, home.streams.current, stays, sleeping, showTitle) {
+        if (!titleOpen || stays || sleeping || !showTitle) return@LaunchedEffect
+        delay(8000)
+        titleOpen = false
+    }
     chat.search?.let { return SearchScreen(home, it) }
     Column(Modifier.fillMaxSize()) {
-        if (showTitle) NowPlaying(home)
+        if (showTitle) {
+            AnimatedVisibility(titleOpen || stays) { NowPlaying(home) { sleeping = true } }
+            if (!titleOpen && !stays) TitleHandle { titleOpen = true }
+        }
         val poll = chat.poll?.takeIf { !it.closed && !(typing && short) }
         // With the keyboard or a poll on a short screen there is little room, and the message box must always fit.
         val tight = typing || short && poll != null
@@ -120,15 +133,21 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
             { picking = true }, chat::send,
         )
     }
+    if (sleeping) SleepDialog(home) { sleeping = false }
     if (picking) EmotePicker(home, { chat.draft = withEmote(chat.draft, it) }) { picking = false }
     chosen?.let { MessageMenu(home, it) { chosen = null } }
 }
 
+/** A thin line where the title was. Tapping it brings the title back. */
 @Composable
-private fun NowPlaying(home: HomeActivity) {
+private fun TitleHandle(open: () -> Unit) = Box(
+    Modifier.fillMaxWidth().height(24.dp).background(Look.bar).clickable(onClickLabel = "Show the title and buttons", onClick = open),
+    contentAlignment = Alignment.Center,
+) { Box(Modifier.size(36.dp, 4.dp).background(Look.quiet.copy(alpha = 0.6f), RoundedCornerShape(2.dp))) }
+
+@Composable
+private fun NowPlaying(home: HomeActivity, sleep: () -> Unit) {
     val streams = home.streams
-    var choosing by remember { mutableStateOf(false) }
-    if (choosing) SleepDialog(home) { choosing = false }
     Row(
         Modifier.fillMaxWidth().background(Look.bar).padding(start = 14.dp, end = 4.dp).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -150,7 +169,7 @@ private fun NowPlaying(home: HomeActivity) {
             Icon(painterResource(R.drawable.ic_pin), "Show the pinned message again", Modifier.size(20.dp), tint = Look.quiet)
         }
         IconButton(onClick = { home.chat.search = "" }) { Icon(painterResource(R.drawable.ic_search), "Search chat", tint = Look.quiet) }
-        IconButton(onClick = { choosing = true }) {
+        IconButton(onClick = sleep) {
             Icon(painterResource(R.drawable.ic_moon), "Sleep timer", Modifier.size(20.dp), tint = if (home.sleepAt > 0) Look.accent else Look.quiet)
         }
         if (streams.current.isNotEmpty()) {
@@ -415,8 +434,10 @@ fun rich(
                     appendInlineContent(id, flair.label)
                     append(' ')
                 }
-                val color = mine.firstNotNullOfOrNull { it.color }?.let(::Color) ?: Look.text
-                withLink(link(color, bold = true) { home.chat.openCard(person.nick) }) { append(person.nick) }
+                val look = mine.nameLook()
+                withLink(link(if (look?.rainbow == true) Color.Unspecified else look.color, bold = true) { home.chat.openCard(person.nick) }) {
+                    if (look?.rainbow == true) append(rainbow(person.nick)) else append(person.nick)
+                }
                 append(if (message.action) " " else "  ")
             } else if (name != null) {
                 withLink(link(Look.accent, bold = true) { home.chat.openCard(name) }) { append(name) }
@@ -461,6 +482,21 @@ fun rich(
     }
 }
 
+/** The badge that decides how a name looks: the most important one with a colour. */
+fun List<Flair>.nameLook() = firstOrNull { it.color != null || it.rainbow }
+val Flair?.color get() = this?.color?.let(::Color) ?: Look.text
+
+/** Every letter in its own colour, from red to violet, as bright as the site has them. */
+fun rainbow(name: String) = buildAnnotatedString {
+    name.forEachIndexed { i, letter ->
+        fun part(shift: Int): Float {
+            val at = (i * 6f / name.length + shift) % 6
+            return 0.3f + 0.7f * minOf(at, 4 - at).coerceIn(0f, 1f)
+        }
+        withStyle(SpanStyle(color = Color(part(2), part(0), part(4)))) { append(letter) }
+    }
+}
+
 /** The same words the site hides when you ask it to. */
 private val rude = Regex("(fuck|shit|cunt|whore|bitch|faggot|fag|nigger|nigga|gusano|cracker|rape)", RegexOption.IGNORE_CASE)
 
@@ -488,6 +524,9 @@ private fun MessageMenu(home: HomeActivity, row: MessageRow, close: () -> Unit) 
             action("Mention") { home.chat.mention(row.person.nick) }
             action("Whisper") { home.inbox.openWith(row.person.nick) }
             action("About ${row.person.nick}") { home.chat.openCard(row.person.nick) }
+            if (!row.person.nick.equals(home.chat.me?.nick, true)) {
+                action("Ignore ${row.person.nick}") { home.chat.ignore(row.person.nick, true) }
+            }
             action("Copy message") {
                 val clipboard = home.getSystemService(android.content.ClipboardManager::class.java)
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Chat message", row.text))
@@ -594,7 +633,7 @@ fun EmotePicker(home: HomeActivity, pick: (String) -> Unit, close: () -> Unit) {
     val me = chat.me
     val shown = remember(search, home.assets.emotes, me) {
         home.assets.emotes.values.filter { it.name.contains(search, true) && (me == null || chat.canUse(me, it)) }
-            .sortedBy { it.name.lowercase() }
+            .sortedWith(compareBy({ !it.name.startsWith(search, true) }, { it.name.lowercase() }))
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(), containerColor = Look.card) {
         BasicTextField(

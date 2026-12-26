@@ -32,6 +32,10 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | Search, tappable names and notes | | Pass with made-up messages |
 | Send a message or whisper | It appears in chat | |
 | Log out, then log in | Login page closes itself and chat reconnects as you | |
+| Title row | Goes away after 8 seconds; the thin line brings it back; "Keep the title showing" keeps it | |
+| Rainbow names | Tier 5 names show every colour, in chat and on their card | |
+| Ignore from a held message | Their messages go, and they are in You > Ignored | |
+| linkers.ooo and AngelThump | Named properly in Streams, and links to them play | |
 | Moving emotes | All animated ones move; tapping a message or a combo plays them again; "Keep emotes moving" works | Pass; 5 of the animated ones were watched on the phone, the 18 animated PNGs were all read on a computer |
 | Long pinned message | Opens to be read in full, hides with X, comes back with the pin button | Pass |
 | Chat on the left, and its width | The video moves over and keeps playing | Moves over; not tried with a video playing |

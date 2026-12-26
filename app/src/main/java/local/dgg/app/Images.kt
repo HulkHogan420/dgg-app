@@ -202,7 +202,7 @@ class Emote(
     val patreon: Boolean,
 )
 
-class Flair(val name: String, val label: String, val url: String, val width: Int, val height: Int, val hidden: Boolean, val color: Int?)
+class Flair(val name: String, val label: String, val url: String, val width: Int, val height: Int, val hidden: Boolean, val color: Int?, val rainbow: Boolean = false)
 
 /** The site's current emotes and badges. Both lists come from the site, so new ones just appear. */
 class Assets(private val context: Context) {
@@ -269,6 +269,7 @@ class Assets(private val context: Context) {
                 json.getString("name"), json.optString("label"), image?.getString("url").orEmpty(),
                 image?.getInt("width") ?: 0, image?.getInt("height") ?: 0, image == null || json.optBoolean("hidden"),
                 runCatching { android.graphics.Color.parseColor(json.optString("color")) }.getOrNull(),
+                json.optBoolean("rainbowColor"),
             )
         }
         return result.sortedBy { it.first }.map { it.second }

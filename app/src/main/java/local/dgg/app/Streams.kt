@@ -127,6 +127,8 @@ class Streams(private val wentLive: () -> Unit) {
             val uri = Uri.parse(if ("://" in text) text else "https://$text")
             if (uri.isOpaque) return null
             val host = uri.host.orEmpty().lowercase().removePrefix("www.").removePrefix("m.")
+            // The address of its own player has the name after a question mark.
+            if (host == "player.angelthump.com") return uri.getQueryParameter("channel")?.let { "#angelthump/$it" }?.takeIf(short::matches)
             val path = uri.pathSegments
             val first = path.firstOrNull() ?: return null
             val second = path.getOrNull(1)
@@ -163,6 +165,7 @@ class Streams(private val wentLive: () -> Unit) {
                 "twitch" -> "https://www.twitch.tv/$id"
                 "twitch-vod" -> "https://www.twitch.tv/videos/$id"
                 "linkers" -> "https://linkers.ooo/user/$id"
+                "angelthump" -> "https://angelthump.com/$id"
                 else -> null
             }
         }

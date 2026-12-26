@@ -81,6 +81,7 @@ class Settings(context: Context, private val changed: () -> Unit) {
     var alwaysMoving by Flag("alwaysMoving", false, follow = false)
     var chatLeft by Flag("chatLeft", false, follow = false)
     var popups by Flag("popups", true, follow = false)
+    var titleStays by Flag("titleStays", false, follow = false)
 
     /** Beside the video: 0 is narrow, 1 normal, 2 wide. */
     var width: Int

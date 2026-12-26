@@ -159,6 +159,10 @@ class Demo : BroadcastReceiver() {
                 )
                 Log.i("Demo", "golive ${live.count { it.first == it.second }}/${live.size}")
             }
+            "rainbow" -> for ((nick, flair) in listOf("DemoRainbow" to "flair33", "DemoFour" to "flair8", "DemoOne" to "flair13", "DemoPlain" to "none")) {
+                home.chat.handle("MSG", JSONObject().put("nick", nick).put("id", 6).put("features", JSONArray().put("subscriber").put(flair)).put("data", "hello from $nick").put("timestamp", now).toString())
+            }
+            "sites" -> home.streams.handle("dggApi:embeds", """[{"platform":"angelthump","id":"demothump","count":9},{"platform":"linkers","id":"demolinks","count":4}]""")
             "links2" -> { say("DemoNice", "look (https://youtu.be/dPmLveKE_wY) and kick.com/xqc, @DemoPal and DemoNice."); say("DemoPal", "nothing here") }
             "tag" -> for (c in listOf("/tag DemoNice sky helped me with a poll", "/tag DemoNice", "/tag DemoPal red", "/untag DemoPal")) {
                 home.chat.draft = c; home.chat.send()
@@ -216,6 +220,7 @@ class Demo : BroadcastReceiver() {
                     "https://m.youtube.com/live/EHs-_2ddcUQ?feature=share" to "#youtube/EHs-_2ddcUQ", "https://kick.com/destiny" to "#kick/destiny",
                     "https://kick.com/destiny/videos/$id" to "#kick-vod/destiny/$id", "kick/xqc" to "#kick/xqc", " #kick/xqc " to "#kick/xqc",
                     "https://rumble.com/embed/v5abc/?pub=1" to "#rumble/v5abc", "https://linkers.ooo/user/nuddel" to "#linkers/nuddel",
+                    "https://angelthump.com/yodime" to "#angelthump/yodime", "https://player.angelthump.com/?channel=yodime" to "#angelthump/yodime", "https://player.angelthump.com/" to null,
                     "https://www.destiny.gg/bigscreen#kick/xqc" to "#kick/xqc", "https://example.com/x" to null, "hello" to null, "" to null,
                     "https://www.youtube.com/" to null, "mailto:x@y" to null, "https://rumble.com/v5-title.html" to null,
                 )

@@ -172,7 +172,7 @@ private fun OpenBox(home: HomeActivity, watch: (String) -> Unit) {
         }
         if (wrong) {
             Text(
-                "That can't be shown here. YouTube, Kick, Twitch and Linkers links work, and Rumble embed links.",
+                "That can't be shown here. Kick, Twitch, YouTube, linkers.ooo and AngelThump links work, and Rumble embed links.",
                 Modifier.padding(16.dp, 6.dp), color = Look.red, fontSize = 13.sp,
             )
         }
