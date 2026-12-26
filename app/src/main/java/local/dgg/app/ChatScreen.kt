@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -99,6 +101,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -288,9 +291,17 @@ private fun Messages(home: HomeActivity, modifier: Modifier, choose: (MessageRow
     val scope = rememberCoroutineScope()
     // The list is drawn from the bottom up, so 0 is the newest message.
     var following by remember { mutableStateOf(true) }
-    val dragging by remember { derivedStateOf { list.isScrollInProgress } }
-    LaunchedEffect(dragging) {
-        if (dragging) following = false else following = list.firstVisibleItemIndex == 0
+    val moving by remember { derivedStateOf { list.isScrollInProgress } }
+    // Only a finger stops the following. The list also moves by itself, to show what is new.
+    val held by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(held) {
+        if (held) {
+            following = false
+        } else if (!following) {
+            // It may glide on for a bit after the finger is gone.
+            snapshotFlow { list.isScrollInProgress }.first { !it }
+            following = list.firstVisibleItemIndex == 0
+        }
         home.chat.readingBack = !following
     }
     LaunchedEffect(rows.lastOrNull()?.key, rows.size, following) {
@@ -309,7 +320,7 @@ private fun Messages(home: HomeActivity, modifier: Modifier, choose: (MessageRow
             }
         }
         AnimatedVisibility(
-            !following && !dragging, Modifier.align(Alignment.BottomCenter),
+            !following && !moving, Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
         ) {
             Text(
