@@ -7,13 +7,16 @@ let hideTimer = 0;
 
 /**
  * The player shows a big play button when its check for playing on its own takes over a quarter of
- * a second, even if the video already plays. It takes the button away when it hears "play".
+ * a second, even if the video already plays or loads. It takes the button away when it hears
+ * "play", and shows its loading circle when it hears "waiting".
  */
-function clearPlayButton(e) {
-  const player = e.target;
-  if (player !== video() || player.paused) return;
+function clearPlayButton() {
+  const player = video();
+  if (!player || player.paused) return;
   const icons = player.nextElementSibling?.querySelectorAll("svg") ?? [];
-  if ([...icons].some((i) => i.getBoundingClientRect().width >= 60)) player.dispatchEvent(new Event("play"));
+  if (![...icons].some((i) => i.getBoundingClientRect().width >= 60)) return;
+  player.dispatchEvent(new Event("play"));
+  if (player.readyState < 3) player.dispatchEvent(new Event("waiting"));
 }
 
 /** Its buttons stay for 6 seconds after a touch, and until the first touch they stay for good. */
@@ -28,6 +31,6 @@ function hideSoon() {
   }, HIDE_AFTER);
 }
 
-document.addEventListener("timeupdate", clearPlayButton, true);
+setInterval(clearPlayButton, 1000);
 document.addEventListener("playing", hideSoon, true);
 for (const touch of ["pointerdown", "pointerup", "mousemove"]) document.addEventListener(touch, hideSoon, true);

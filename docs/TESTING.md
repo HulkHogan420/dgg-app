@@ -36,7 +36,7 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | Rainbow names | Tier 5 names show every colour, in chat and on their card | Pass in chat; the card is untested |
 | Ignore from a held message | Their messages go, and they are in You > Ignored | Pass with a made-up person; the Ignored page is untested |
 | linkers.ooo and AngelThump | Named properly in Streams, and play with sound | Pass, by typing `linkers/name` and `angelthump/name`. AngelThump took up to 40 seconds on a slow evening. Both float |
-| AngelThump buttons | The big play button goes once the video plays, and the controls go 3 seconds after a touch | Pass in a desktop browser with the real player and a test picture; untested on the phone |
+| AngelThump buttons | A loading circle shows instead of the big play button, and the controls go 3 seconds after a touch | Loading circle: pass on the phone. The rest: pass in a desktop browser with the real player and a test picture |
 | Moving emotes | All animated ones move; tapping a message or a combo plays them again; "Keep emotes moving" works | Pass; 5 of the animated ones were watched on the phone, the 18 animated PNGs were all read on a computer |
 | Long pinned message | Opens to be read in full, hides with X, comes back with the pin button | Pass |
 | Chat on the left, and its width | The video moves over and keeps playing | Moves over; not tried with a video playing |
