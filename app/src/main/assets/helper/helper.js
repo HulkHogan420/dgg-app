@@ -149,6 +149,23 @@ function whenLoaded(fn) {
 }
 
 /**
+ * linkers.ooo starts every stream muted, and a muted video can't float or play in the background.
+ * Its player takes requests from the page around it, so ask for sound once each time it loads.
+ * After that, muting is up to you.
+ */
+function unmuteLinkers() {
+  const asked = new WeakSet();
+  document.addEventListener("load", (e) => asked.delete(e.target), true);
+  addEventListener("message", (e) => {
+    if (e.origin !== "https://linkers.ooo" || e.data?.type !== "linkers:stream-player" || !e.data.ready) return;
+    const frame = [...document.querySelectorAll("iframe")].find((f) => f.contentWindow === e.source);
+    if (!frame || asked.has(frame)) return;
+    asked.add(frame);
+    e.source.postMessage({ type: "linkers:stream-command", command: "setMuted", value: false }, e.origin);
+  });
+}
+
+/**
  * The native app shows only this page's video. Chat and stream lists travel to the app as data,
  * over the same connections the site uses, so the login works the same way.
  */
@@ -278,6 +295,7 @@ function startNative() {
       document.querySelector("#change-platform-btn")?.click();
     }
   });
+  unmuteLinkers();
   connectChat();
   connectStreams();
   whenReady(() => {
