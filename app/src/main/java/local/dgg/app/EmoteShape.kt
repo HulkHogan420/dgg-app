@@ -11,6 +11,11 @@ class EmoteShape(val width: Int, val strip: Boolean, val frames: Int, val frameM
         private val times = Regex("""animation:[^;]*?([\d.]+)(ms|s)\b(?:\s*\*\s*(\d{1,3}))?""")
         private val places = Regex("""background-position:\s*(?:calc\()?(-?[\d.]{1,8})px(?:\s*\*\s*(-?\d{1,4}))?""")
 
+        private val heights = Regex("""(?:^|[;\s])height:\s*(?:([\d.]{1,8})px|var\((--[\w-]+)\))""")
+
+        /** No emote gets taller than this. Usual ones are about 32. */
+        private const val TALLEST = 48
+
         /** Every chat message is inside ".text", so rules that start there count too. */
         private const val MESSAGE = ".text > "
 
@@ -27,6 +32,14 @@ class EmoteShape(val width: Int, val strip: Boolean, val frames: Int, val frameM
                 if (alone || afterRule) rules.merge(match.groupValues[1], match.groupValues[2]) { a, b -> "$a;$b" }
             }
             return rules
+        }
+
+        /** Some pictures are far bigger than the site shows them. Then the style sheet has the real size. */
+        fun height(rule: String, full: Int): Int {
+            if (full <= TALLEST) return full
+            val last = heights.findAll(rule).lastOrNull()?.groupValues ?: return TALLEST
+            val pixels = last[1].ifEmpty { Regex(Regex.escape(last[2]) + """:\s*([\d.]{1,8})px""").findAll(rule).lastOrNull()?.groupValues?.get(1).orEmpty() }
+            return (pixels.toFloatOrNull()?.roundToInt() ?: TALLEST).coerceIn(16, TALLEST)
         }
 
         fun of(rule: String, fullWidth: Int, height: Int): EmoteShape {

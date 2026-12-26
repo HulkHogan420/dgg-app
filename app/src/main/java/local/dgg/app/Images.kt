@@ -262,9 +262,12 @@ class Assets(private val context: Context) {
             val image = json.getJSONArray("image").getJSONObject(0)
             val name = json.getString("prefix")
             val height = image.getInt("height")
-            val shape = EmoteShape.of(rules[name].orEmpty(), image.getInt("width"), height)
+            val rule = rules[name].orEmpty()
+            val shape = EmoteShape.of(rule, image.getInt("width"), height)
+            val shown = EmoteShape.height(rule, height)
+            val width = if (shown == height) shape.width else (shape.width * shown / height).coerceAtLeast(1)
             result[name] = Emote(
-                name, image.getString("url"), shape.width, height, shape.strip, shape.frames, shape.frameMillis, shape.rest,
+                name, image.getString("url"), width, shown, shape.strip, shape.frames, shape.frameMillis, shape.rest,
                 json.optInt("minimumSubTier"), json.optBoolean("patreonOnly"),
             )
         }
@@ -353,7 +356,7 @@ fun EmoteImage(picture: Picture, emote: Emote, modifier: Modifier, animate: Bool
             drawIntoCanvas { it.nativeCanvas.drawBitmap(movie.frames[frame.coerceIn(movie.frames.indices)], null, target, smooth) }
         } else if (drawable is BitmapDrawable) {
             val bitmap = drawable.bitmap
-            val one = if (emote.strip) emote.width.coerceAtMost(bitmap.width) else bitmap.width
+            val one = if (emote.strip) (emote.width * bitmap.height / emote.height).coerceIn(1, bitmap.width) else bitmap.width
             val left = (frame * one).coerceAtMost(bitmap.width - one)
             drawIntoCanvas { it.nativeCanvas.drawBitmap(bitmap, Rect(left, 0, left + one, bitmap.height), target, smooth) }
         } else if (drawable != null) {
