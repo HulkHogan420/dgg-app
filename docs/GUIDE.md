@@ -115,5 +115,6 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 - `assets/helper/`: runs inside the site: compact layout, video only view, chat and stream data.
   `angelthump.js` runs in AngelThump's player and clears its buttons sooner. Raise `version` in its manifest after
   every change, or the app keeps using the old copy.
+- `tests/`: tests that run on a computer, with `tests/run.sh`
 - `src/demo/`: made-up chat events for testing, only built with `-Pdemo`. Once one has played, nothing is sent to
   the site until the app restarts. Install the normal build afterwards.
