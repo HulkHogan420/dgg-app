@@ -24,6 +24,12 @@ DGG brings destiny.gg to your phone as a real app. Chat, whispers, polls, emotes
     <td width="25%" valign="top"><img src="docs/images/settings.webp" alt="Chat settings"><br><b>Make it yours</b><br>Text size, filters and more.</td>
   </tr>
   <tr>
+    <td valign="top"><img src="docs/images/people.webp" alt="A list of everyone in chat"><br><b>See who's in chat</b><br>And what each person is watching.</td>
+    <td valign="top"><img src="docs/images/emotes.webp" alt="The emote list with favorites at the top"><br><b>Star emotes</b><br>The same favorites as on destiny.gg.</td>
+    <td valign="top"><img src="docs/images/preview.webp" alt="A preview of a video link"><br><b>Preview links</b><br>YouTube, X and pictures.</td>
+    <td valign="top"><img src="docs/images/same.webp" alt="Chat with people watching other streams dimmed"><br><b>Same stream</b><br>Dim everyone who is watching something else.</td>
+  </tr>
+  <tr>
     <td colspan="4"><img src="docs/images/sideways.webp" alt="The phone sideways, with video on the left and chat on the right" width="100%"><br><b>Turn it sideways</b><br>Video and chat sit side by side, or hide chat for the whole screen.</td>
   </tr>
 </table>
