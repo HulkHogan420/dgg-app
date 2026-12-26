@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -654,7 +655,7 @@ fun EmotePicker(home: HomeActivity, pick: (String) -> Unit, close: () -> Unit) {
         home.assets.emotes.values.filter { it.name.contains(search, true) && (me == null || chat.canUse(me, it)) }
             .sortedWith(compareBy({ !it.name.startsWith(search, true) }, { it.name.lowercase() }))
     }
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(), containerColor = Look.card) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Look.card) {
         BasicTextField(
             value = search, onValueChange = { search = it }, singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(22.dp)).background(Look.raised)
@@ -666,7 +667,8 @@ fun EmotePicker(home: HomeActivity, pick: (String) -> Unit, close: () -> Unit) {
             },
         )
         Text("Hold an emote to star it", Modifier.padding(20.dp, 8.dp, 20.dp, 0.dp), color = Look.quiet, fontSize = 13.sp)
-        LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().height(380.dp), contentPadding = PaddingValues(12.dp)) {
+        // The panel grows by the height of the keyboard, or the list shrinks where there is no room for that.
+        LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().weight(1f, fill = false).imePadding().height(380.dp), contentPadding = PaddingValues(12.dp)) {
             fun heading(text: String) = item(key = "heading $text", span = { GridItemSpan(maxLineSpan) }) {
                 Text(text, Modifier.padding(4.dp, 6.dp), color = Look.quiet, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }

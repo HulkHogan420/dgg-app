@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -84,7 +85,7 @@ fun PeopleSheet(home: HomeActivity, all: List<Present>) {
                 }
             },
         )
-        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.85f), contentPadding = PaddingValues(bottom = 20.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.85f).imePadding(), contentPadding = PaddingValues(bottom = 20.dp)) {
             shown.forEach { (name, people) ->
                 item(key = "group $name") {
                     Text(
