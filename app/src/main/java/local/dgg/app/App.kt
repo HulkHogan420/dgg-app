@@ -46,6 +46,8 @@ class App : Application() {
                 // Only in test builds. Otherwise a computer could look inside the logged-in pages.
                 .consoleOutput(testing)
                 .remoteDebuggingEnabled(testing)
+                // Never opens a page without a lock, also when a page forwards to one.
+                .allowInsecureConnections(GeckoRuntimeSettings.HTTPS_ONLY)
                 .build(),
         ).also { it.webNotificationDelegate = alerts }
     }
