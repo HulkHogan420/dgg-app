@@ -98,6 +98,10 @@ class HomeActivity : ComponentActivity() {
     var alertsAllowed by mutableStateOf(true)
         private set
 
+    /** Goes up each time this screen is back, as Website view can change some settings too. */
+    var returns by mutableIntStateOf(0)
+        private set
+
     var visible = false
         private set
     var floating by mutableStateOf(false)
@@ -136,12 +140,15 @@ class HomeActivity : ComponentActivity() {
         }
         assets.load()
         site.start()
-        follow(intent)
+        // Coming back from the recent apps, Android hands over the alert from back then once more.
+        val old = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!old) follow(intent)
     }
 
     override fun onStart() {
         super.onStart()
         visible = true
+        returns++
         app.screens++
         // The phone may have slept through it.
         if (sleepAt in 1..System.currentTimeMillis()) sleep.run()
@@ -168,15 +175,15 @@ class HomeActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(Alerts.OPEN_STREAM, false)) {
-            tab = WATCH
-            watch("")
-        }
         follow(intent)
     }
 
     /** Goes to what a tapped alert was about. */
     private fun follow(intent: Intent) {
+        if (intent.getBooleanExtra(Alerts.OPEN_STREAM, false)) {
+            tab = WATCH
+            watch("")
+        }
         intent.getStringExtra(Alerts.OPEN_WHISPER)?.let(inbox::openWith)
         if (intent.getBooleanExtra(Alerts.OPEN_MENTIONS, false)) {
             tab = WHISPERS

@@ -190,6 +190,8 @@ class Alerts(private val context: Context) : WebNotificationDelegate {
             .putExtra(OPEN_STREAM, stream)
             .putExtra(OPEN_WHISPER, whisperFrom)
             .putExtra(OPEN_MENTIONS, mentions)
+            // The numbers below can be the same for two names, and then this still tells them apart.
+            .setIdentifier(whisperFrom?.lowercase())
         // Different request codes, so the different kinds don't overwrite each other.
         return PendingIntent.getActivity(
             context,

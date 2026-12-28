@@ -896,8 +896,9 @@ class Chat(private val home: HomeActivity) {
             }
             "r", "reply" -> {
                 val to = replyTo
-                if (to == null) problem("No one to reply to yet.") else draft = "/w $to "
-                return to == null
+                val text = parts.drop(1).joinToString(" ")
+                if (to == null) problem("No one to reply to yet.") else draft = "/w $to $text"
+                return to == null && text.isEmpty()
             }
             "ignore", "unignore" -> if (who != null) ignore(who, name == "ignore") else {
                 notice(if (ignored.isEmpty()) "You aren't ignoring anyone." else "Ignoring: ${ignored.joinToString()}")

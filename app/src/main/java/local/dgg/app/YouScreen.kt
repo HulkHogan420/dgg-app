@@ -105,8 +105,8 @@ private fun OnePage(home: HomeActivity, page: Page) {
 private fun Main(home: HomeActivity) {
     val me = home.chat.me
     var showLog by remember { mutableStateOf(false) }
-    var float by remember { mutableStateOf(home.floatOnLeave) }
-    var listen by remember { mutableStateOf(home.listenOnLeave) }
+    var float by remember(home.returns) { mutableStateOf(home.floatOnLeave) }
+    var listen by remember(home.returns) { mutableStateOf(home.listenOnLeave) }
     var sleeping by remember { mutableStateOf(false) }
     if (sleeping) SleepDialog(home) { sleeping = false }
 

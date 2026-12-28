@@ -173,7 +173,7 @@ private fun NowPlaying(home: HomeActivity, sleep: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (own && streams.live.isNotEmpty()) LiveBadge()
                 val people = if (home.chat.people > 0) "%,d in chat".format(home.chat.people) else "Connecting…"
-                val state = if (own && streams.live.isEmpty()) "Offline · " else ""
+                val state = if (own && streams.loaded && streams.live.isEmpty()) "Offline · " else ""
                 Text(state + people, Modifier.clickable(enabled = home.chat.connected, onClickLabel = "Show who is in chat", onClick = home.chat::showPeople), color = Look.quiet, fontSize = 12.sp)
             }
         }
@@ -566,9 +566,10 @@ private fun MessageMenu(home: HomeActivity, row: MessageRow, close: () -> Unit) 
                 text, Modifier.fillMaxWidth().clickable { run(); close() }.padding(horizontal = 20.dp, vertical = 14.dp), fontSize = 16.sp,
             )
             action("Mention") { home.chat.mention(row.person.nick) }
-            action("Whisper") { home.inbox.openWith(row.person.nick) }
+            val mine = row.person.nick.equals(home.chat.me?.nick, true)
+            if (!mine) action("Whisper") { home.inbox.openWith(row.person.nick) }
             action("About ${row.person.nick}") { home.chat.openCard(row.person.nick) }
-            if (!row.person.nick.equals(home.chat.me?.nick, true)) {
+            if (!mine) {
                 action("Ignore ${row.person.nick}") { home.chat.ignore(row.person.nick, true) }
             }
             action("Copy message") {

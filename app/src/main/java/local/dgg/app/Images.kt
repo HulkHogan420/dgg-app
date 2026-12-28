@@ -280,7 +280,8 @@ class Assets(private val context: Context) {
             // Some badges are only a name colour and have no picture.
             val image = json.optJSONArray("image")?.optJSONObject(0)?.takeIf { it.optInt("width") > 0 && !it.isNull("url") }
             result += json.optInt("priority") to Flair(
-                json.getString("name"), json.optString("label"), image?.getString("url").orEmpty(),
+                // Without any label, showing the badge in a message would crash.
+                json.getString("name"), json.optString("label").ifBlank { "Badge" }, image?.getString("url").orEmpty(),
                 image?.getInt("width") ?: 0, image?.getInt("height") ?: 0, image == null || json.optBoolean("hidden"),
                 runCatching { android.graphics.Color.parseColor(json.optString("color")) }.getOrNull(),
                 json.optBoolean("rainbowColor"),

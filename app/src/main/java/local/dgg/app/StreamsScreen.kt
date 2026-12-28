@@ -290,7 +290,8 @@ private fun Thumbnail(url: String, modifier: Modifier) {
     LaunchedEffect(url) {
         // Live previews change while the address stays the same.
         while (true) {
-            delay(5 * 60 * 1000L + 1000)
+            // One that couldn't be loaded is tried again sooner.
+            delay(if (picture.drawable == null) 30_000L else 5 * 60 * 1000L + 1000)
             Images.get(context, url, keep = false)
         }
     }

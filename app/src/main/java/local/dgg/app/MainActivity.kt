@@ -668,7 +668,8 @@ class MainActivity : Activity() {
             .setPositiveButton("Save") { _, _ ->
                 val chatTurnedOn = on[1] && !alerts.chatOn
                 alerts.liveOn = on[0]
-                alerts.chatOn = on[1]
+                // This is one switch for two settings, so leave them be unless it was changed.
+                if (on[1] != alerts.chatOn) alerts.chatOn = on[1]
                 if (on[0] || on[1]) alerts.askAndroid(this)
                 applyAlertSettings()
                 if (chatTurnedOn) explainChatAlerts()
