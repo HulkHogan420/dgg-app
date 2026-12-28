@@ -12,100 +12,8 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.roundToInt
-
-class Person(
-    val nick: String, val features: List<String>, val roles: List<String>, val tier: Int, val patreon: Boolean, val id: Long = 0,
-    /** The stream they are watching, such as kick/name. */
-    val watching: String? = null,
-) {
-    val isModerator get() = "MODERATOR" in roles || "ADMIN" in roles || "admin" in features || "moderator" in features
-    val isSubscriber get() = tier > 0 || "subscriber" in features
-    val isBot get() = "bot" in features
-}
-
-sealed interface Token
-data class Words(val text: String) : Token
-data class EmoteToken(val name: String) : Token
-/** [stream] is its short address if the app can play it. */
-data class LinkToken(val text: String, val url: String, val warn: Boolean, val stream: String?) : Token
-
-/** Someone's name. If not [sure], it may be an ordinary word, so it looks like one. */
-data class NameToken(val text: String, val nick: String, val sure: Boolean) : Token
-data class StreamToken(val hash: String) : Token
-
-sealed interface Row {
-    val key: Long
-}
-
-data class MessageRow(
-    override val key: Long, val person: Person, val text: String, val time: Long, val tokens: List<Token>,
-    val aboutMe: Boolean, val green: Boolean, val action: Boolean, val removed: Boolean = false, val shown: Boolean = false,
-    /** The moderator who put a spotlight on it. */
-    val spotlight: String? = null,
-) : Row {
-    /** How chat names this message when it is given a spotlight. */
-    fun hash(): String = MessageDigest.getInstance("MD5")
-        .digest("$time${person.id}${if (action) "/me " else ""}$text".toByteArray())
-        .joinToString("") { "%02x".format(it) }
-}
-
-data class ComboRow(
-    override val key: Long, val emote: String, val count: Int, val nicks: Set<String>,
-    /** The names of its messages, in case one is given a spotlight, and who did that. */
-    val hashes: List<String>, val spotlight: String? = null,
-) : Row
-
-/** [about] is the person it concerns. Tapping it opens their card. */
-data class NoticeRow(override val key: Long, val text: String, val kind: Kind, val about: String? = null) : Row {
-    enum class Kind { INFO, ERROR, MODERATION }
-}
-
-/** Something special, such as a whisper, donation, new subscriber or broadcast. */
-data class EventRow(
-    override val key: Long, val title: String, val tokens: List<Token>, val kind: Kind, val nick: String? = null,
-    /** A few words for the bar of recent support. */
-    val short: String = "", val until: Long = 0, val cents: Int = 0, val tier: Int = 0,
-    /** Who got a gift to many people. */
-    val givenTo: List<String> = emptyList(),
-) : Row {
-    enum class Kind { WHISPER, DONATION, SUB, BROADCAST, NEWS }
-}
-
-class Pinned(val id: String, val nick: String, val text: String, val tokens: List<Token>)
-
-class Poll(
-    val id: String, val question: String, val options: List<String>, val by: String, val weighted: Boolean,
-    val length: Long, val endsAt: Long, hidden: Boolean, votes: List<Int>, total: Int, myVote: Int, canVote: Boolean,
-) {
-    /** The site hides the votes of some polls until the end. */
-    var hidden by mutableStateOf(hidden)
-    var votes by mutableStateOf(votes)
-    var total by mutableIntStateOf(total)
-
-    /** Counted from 1. 0 means not voted. */
-    var myVote by mutableIntStateOf(myVote)
-    var canVote by mutableStateOf(canVote)
-    var ended by mutableStateOf(false)
-
-    /** Closed with the X. */
-    var closed by mutableStateOf(false)
-    val winner get() = if (hidden || total == 0) -1 else votes.indexOf(votes.max())
-    fun percent(i: Int) = if (total > 0) (votes[i] * 100f / total) else 0f
-}
-
-/** Someone in the list of people. */
-class Present(val nick: String, val features: List<String>, val watching: String?)
-
-/** What a user card shows. */
-class Card(val nick: String) {
-    var details by mutableStateOf<JSONObject?>(null)
-    var problem by mutableStateOf<String?>(null)
-    var older by mutableStateOf<List<Mention>?>(null)
-    var olderStatus by mutableStateOf<String?>(null)
-}
 
 /** What is in chat right now, and what you can do there. Main thread only. */
 class Chat(private val home: HomeActivity) {
@@ -226,7 +134,9 @@ class Chat(private val home: HomeActivity) {
                 }
                 "UPDATEUSER" -> JSONObject(data).let { if (it.optString("nick") == me?.nick) me = person(it) }
                 "NAMES" -> names(JSONObject(data))
-                "USERS" -> if (present != null) present = Inbox.objectsIn(JSONArray(data)).map { Present(it.optString("nick"), strings(it, "features"), watching(it)) }
+                "USERS" -> if (present != null) {
+                    present = Inbox.objectsIn(JSONArray(data)).map { Present(it.optString("nick"), strings(it, "features"), watching(it)) }
+                }
                 "REFRESHCHATASSETS" -> assets.load()
                 "RELOAD" -> mainHandler.postDelayed({ home.site.reconnect() }, (4000..30_000).random().toLong())
                 "PIN" -> pin(JSONObject(data))
@@ -277,6 +187,34 @@ class Chat(private val home: HomeActivity) {
                 lastSent = ""
             }
             "ERR" -> error(json)
+            "MUTE", "BAN", "UNMUTE", "UNBAN", "DEATH", "SUBONLY", "ADDPHRASE", "REMOVEPHRASE" -> moderated(event, json, nick, text, time)
+            "BROADCAST" -> {
+                val from = json.optJSONObject("user")?.optString("nick").orEmpty()
+                add(EventRow(nextKey++, if (from.isEmpty() || from == "System") "Announcement" else from, tokens(text, null), EventRow.Kind.BROADCAST))
+            }
+            "GIFTSUB" -> if (!addToMassGift(json)) supported(event, json)
+            "SUBSCRIPTION", "MASSGIFT", "DONATION" -> supported(event, json)
+            "XPOST" -> add(
+                EventRow(
+                    nextKey++, "@${json.optString("handle")} posted on X",
+                    tokens("${json.optString("text")} ${json.optString("url")}".trim(), null), EventRow.Kind.NEWS,
+                ),
+            )
+            "SPOTLIGHT" -> { rememberSpotlight(json); showSpotlights() }
+            "UNSPOTLIGHT" -> { spotlights.remove(json.optString("key")); showSpotlights() }
+            "POLLSTART" -> if (!inHistory) startPoll(json)
+            "POLLSTOP" -> if (!inHistory) endPoll(json)
+            "VOTECAST" -> poll?.let { voted(it, json) }
+            "VOTECOUNTED" -> poll?.let {
+                it.myVote = json.optInt("vote")
+                it.canVote = false
+            }
+        }
+    }
+
+    /** What moderators do. For most of it [text] is the person it is about. */
+    private fun moderated(event: String, json: JSONObject, nick: String, text: String, time: Long) {
+        when (event) {
             "MUTE" -> {
                 val length = json.optLong("duration")
                 val how = (if (length > 0) " for ${span(length)}" else "") + by(nick)
@@ -313,34 +251,6 @@ class Chat(private val home: HomeActivity) {
             "SUBONLY" -> notice("Subscriber only mode ${if (text == "on") "enabled" else "disabled"}${by(nick)}.", NoticeRow.Kind.MODERATION)
             "ADDPHRASE" -> notice("Phrase “$text” added.", NoticeRow.Kind.MODERATION)
             "REMOVEPHRASE" -> notice("Phrase “$text” removed.", NoticeRow.Kind.MODERATION)
-            "BROADCAST" -> {
-                val from = json.optJSONObject("user")?.optString("nick").orEmpty()
-                add(EventRow(nextKey++, if (from.isEmpty() || from == "System") "Announcement" else from, tokens(text, null), EventRow.Kind.BROADCAST))
-            }
-            "GIFTSUB" -> if (!addToMassGift(json)) supported(event, json)
-            "SUBSCRIPTION", "MASSGIFT", "DONATION" -> supported(event, json)
-            "XPOST" -> add(
-                EventRow(
-                    nextKey++, "@${json.optString("handle")} posted on X",
-                    tokens("${json.optString("text")} ${json.optString("url")}".trim(), null), EventRow.Kind.NEWS,
-                ),
-            )
-            "SPOTLIGHT" -> { rememberSpotlight(json); showSpotlights() }
-            "UNSPOTLIGHT" -> { spotlights.remove(json.optString("key")); showSpotlights() }
-            "POLLSTART" -> if (!inHistory) startPoll(json)
-            "POLLSTOP" -> if (!inHistory) endPoll(json)
-            "VOTECAST" -> poll?.let { poll ->
-                val quantity = json.optInt("quantity", 1)
-                val i = json.optInt("vote") - 1
-                if (!poll.hidden && i in poll.votes.indices) {
-                    poll.votes = poll.votes.mapIndexed { n, votes -> if (n == i) votes + quantity else votes }
-                }
-                poll.total += quantity
-            }
-            "VOTECOUNTED" -> poll?.let {
-                it.myVote = json.optInt("vote")
-                it.canVote = false
-            }
         }
     }
 
@@ -657,6 +567,16 @@ class Chat(private val home: HomeActivity) {
         mainHandler.postDelayed({ if (this.poll === poll) this.poll = null }, 12_000)
     }
 
+    /** Someone else's vote. */
+    private fun voted(poll: Poll, json: JSONObject) {
+        val quantity = json.optInt("quantity", 1)
+        val i = json.optInt("vote") - 1
+        if (!poll.hidden && i in poll.votes.indices) {
+            poll.votes = poll.votes.mapIndexed { n, votes -> if (n == i) votes + quantity else votes }
+        }
+        poll.total += quantity
+    }
+
     fun closePoll(poll: Poll) {
         poll.closed = true
         closedPoll = poll.id
@@ -867,7 +787,11 @@ class Chat(private val home: HomeActivity) {
             home.page = Page.NOTES
             return true
         }
-        val wrong = if (!Regex("""\w{3,20}""").matches(nick)) "Write it like this: /tag name green a note" else if (isMe(nick)) "You can't tag yourself." else null
+        val wrong = when {
+            !Regex("""\w{3,20}""").matches(nick) -> "Write it like this: /tag name green a note"
+            isMe(nick) -> "You can't tag yourself."
+            else -> null
+        }
         if (wrong != null) {
             problem(wrong)
             return false

@@ -228,6 +228,13 @@ class HomeActivity : ComponentActivity() {
         tab = WATCH
     }
 
+    /** Puts a name or a stream in the chat box, and goes there. */
+    fun mention(text: String) {
+        chat.mention(text)
+        chat.search = null
+        tab = WATCH
+    }
+
     /** When the video stops by itself. 0 means it doesn't. */
     var sleepAt by mutableLongStateOf(0)
         private set

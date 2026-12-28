@@ -95,8 +95,8 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 - `ChatScreen.kt`: chat, message box, emote picker
 - `ChatParts.kt`: polls, donations, user card, swipe to reply. `WhispersScreen.kt`: whispers and mentions
 - `Inbox.kt`: loads and keeps whispers and mentions
-- `Chat.kt`: understands chat messages. `Streams.kt`: stream lists and pasted links
-- `Settings.kt`: chat settings
+- `Chat.kt`: understands chat messages. `ChatModel.kt`: what chat is made of, such as messages and polls
+- `Tv.kt`, `TvLink.kt`, `TvDialog.kt`: sending streams to a PS5. `Streams.kt`: stream lists and pasted links
 - `Drafts.kt`: puts emotes and names in at the cursor. `Whisper.kt`: keeps whispers that arrive while a conversation loads
 - `res/values/strings.xml`: the app's name. `res/drawable/ic_launcher_*.xml`: its icon
 - `Site.kt`: the hidden site page that plays video and carries chat

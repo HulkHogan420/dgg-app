@@ -236,11 +236,7 @@ private fun StreamMenu(home: HomeActivity, item: Watchable, watch: (String) -> U
             // The PS5 plays only live ones.
             if (home.streams.run { item !in past && item !in videos } && Tv.target(item.hash) != null) action("Play on PS5") { home.tv.play(item.hash) }
             if (home.chat.me != null && item.hash.isNotEmpty()) {
-                action("Put in my chat message") {
-                    home.chat.mention(item.hash)
-                    home.chat.search = null
-                    home.tab = HomeActivity.WATCH
-                }
+                action("Put in my chat message") { home.mention(item.hash) }
             }
             val url = Streams.urlOf(item)
             if (url != null) action("Open outside the app") { home.openLink(url) }

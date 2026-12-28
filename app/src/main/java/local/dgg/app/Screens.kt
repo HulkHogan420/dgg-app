@@ -102,22 +102,26 @@ private val tabs = listOf(
     Tab("Whispers", R.drawable.ic_chat), Tab("You", R.drawable.ic_person),
 )
 
+/** The back button closes whatever is on top, then goes to Watch, then leaves the app open in the background. */
+private fun goBack(home: HomeActivity) {
+    val tab = home.tab
+    when {
+        home.fullscreen -> home.site.exitFullscreen()
+        home.panelHidden && home.resources.configuration.run { screenWidthDp > screenHeightDp } -> home.panelHidden = false
+        tab == HomeActivity.WATCH && home.chat.search != null -> home.chat.search = null
+        tab == HomeActivity.WHISPERS && home.inbox.open != null -> home.inbox.closeThread()
+        tab == HomeActivity.YOU && home.page != Page.MAIN -> home.page = home.page.parent
+        tab != HomeActivity.WATCH -> home.tab = HomeActivity.WATCH
+        else -> home.moveTaskToBack(true)
+    }
+}
+
 /** The video always stays in the same spot of the tree, because moving it would interrupt the stream. */
 @Composable
 fun HomeScreen(home: HomeActivity) {
     val tab = home.tab
     val videoOnly = home.fullscreen || home.floating
-    BackHandler {
-        when {
-            home.fullscreen -> home.site.exitFullscreen()
-            home.panelHidden && home.resources.configuration.run { screenWidthDp > screenHeightDp } -> home.panelHidden = false
-            tab == HomeActivity.WATCH && home.chat.search != null -> home.chat.search = null
-            tab == HomeActivity.WHISPERS && home.inbox.open != null -> home.inbox.closeThread()
-            tab == HomeActivity.YOU && home.page != Page.MAIN -> home.page = home.page.parent
-            tab != HomeActivity.WATCH -> home.tab = HomeActivity.WATCH
-            else -> home.moveTaskToBack(true)
-        }
-    }
+    BackHandler { goBack(home) }
 
     val density = LocalDensity.current
     val top = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
@@ -228,19 +232,22 @@ fun HomeScreen(home: HomeActivity) {
                 }
             }
         }
-        if (wide && home.panelHidden) {
-            Box(
-                Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(if (left) WindowInsetsSides.Start else WindowInsetsSides.End))
-                    .clip(if (left) RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp) else RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)).background(Color(0x99000000))
-                    .clickable { home.panelHidden = false }.padding(horizontal = 8.dp, vertical = 20.dp),
-            ) { Icon(painterResource(R.drawable.ic_chat), "Show chat", Modifier.size(22.dp), tint = Color.White) }
-        }
+        if (wide && home.panelHidden) ShowChat(left, Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)) { home.panelHidden = false }
         home.chat.present?.let { PeopleSheet(home, it) }
         home.chat.card?.let { UserCard(home, it) }
         home.preview?.let { PreviewSheet(home, it) }
         if (home.tv.asking) TvDialog(home)
     }
+}
+
+/** At the edge of the screen while chat is hidden. */
+@Composable
+private fun ShowChat(left: Boolean, place: Modifier, show: () -> Unit) {
+    val shape = if (left) RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp) else RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
+    Box(
+        place.windowInsetsPadding(WindowInsets.navigationBars.only(if (left) WindowInsetsSides.Start else WindowInsetsSides.End))
+            .clip(shape).background(Color(0x99000000)).clickable(onClick = show).padding(horizontal = 8.dp, vertical = 20.dp),
+    ) { Icon(painterResource(R.drawable.ic_chat), "Show chat", Modifier.size(22.dp), tint = Color.White) }
 }
 
 /** In the corner of a video that isn't playing. */

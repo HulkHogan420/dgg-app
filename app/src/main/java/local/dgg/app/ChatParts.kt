@@ -279,7 +279,8 @@ fun UserCard(home: HomeActivity, card: Card) {
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (look?.rainbow == true) rainbow(card.nick) else AnnotatedString(card.nick), color = color, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    val name = if (look?.rainbow == true) rainbow(card.nick) else AnnotatedString(card.nick)
+                    Text(name, color = color, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     val joined = timeOf(text("createdDate"))
                     val under = when {
                         card.problem != null -> card.problem
@@ -315,55 +316,61 @@ fun UserCard(home: HomeActivity, card: Card) {
                     color = Look.accent, fontSize = 15.sp,
                 )
             }
-            val badges = flairs.filter { !it.hidden }
-            if (badges.isNotEmpty()) {
-                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    badges.forEach { flair ->
-                        val context = LocalContext.current
-                        Row(
-                            Modifier.clip(RoundedCornerShape(14.dp)).background(Look.raised).padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            WebImage(remember(flair.url) { Images.get(context, flair.url, keep = true) }, Modifier.size(flair.width.dp, flair.height.dp))
-                            Text("  ${flair.label}", fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
+            Badges(flairs.filter { !it.hidden })
 
             FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 @Composable
-                fun action(name: String, run: () -> Unit) = Text(
+                fun action(name: String, close: Boolean = true, run: () -> Unit) = Text(
                     name,
-                    Modifier.clip(RoundedCornerShape(18.dp)).background(Look.accentDeep).clickable { chat.closeCard(); run() }
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(Look.accentDeep).clickable { if (close) chat.closeCard(); run() }
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                     color = Look.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 )
                 if (!isMe && chat.me != null) action("Whisper") { home.inbox.openWith(card.nick) }
-                action("Mention") { chat.mention(card.nick); chat.search = null; home.tab = HomeActivity.WATCH }
+                action("Mention") { home.mention(card.nick) }
                 val focused = card.nick.equals(chat.focus, true)
                 action(if (focused) "Stop highlighting" else "Highlight") { chat.focus = if (focused) null else card.nick }
                 if (!isMe) {
                     val ignored = chat.isIgnored(card.nick)
                     action(if (ignored) "Stop ignoring" else "Ignore") { chat.ignore(card.nick, !ignored) }
                 }
-                if (!isMe && tag == null) Text(
-                    "Add a note",
-                    Modifier.clip(RoundedCornerShape(18.dp)).background(Look.accentDeep).clickable { writing = true }
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                    color = Look.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                )
+                if (!isMe && tag == null) action("Add a note", close = false) { writing = true }
                 action("Profile") { home.openSheet(Links.ROOT + "u/" + Uri.encode(card.nick)) }
             }
 
-            val recent = chat.messagesFrom(card.nick).map { Mention(card.nick, it.text, it.time, it.tokens) }
-            val shown = recent + card.older.orEmpty().filter { old -> recent.none { it.text == old.text } }
-            Text("Messages", Modifier.padding(top = 18.dp, bottom = 4.dp), color = Look.quiet, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            if (shown.isEmpty()) Text("Nothing since you connected.", color = Look.quiet, fontSize = 14.sp)
-            shown.take(40).forEach { SaidRow(home, it, showNick = false) }
-            val status = card.olderStatus
-            if (status != null) Text(status, Modifier.padding(top = 6.dp), color = Look.quiet, fontSize = 13.sp)
-            if (card.older == null && status != "Loading…" && chat.me != null) TextButton({ chat.loadOlder(card) }) { Text("Show older messages") }
+            Messages(home, card)
+        }
+    }
+}
+
+/** What they said lately, and older messages if you ask. */
+@Composable
+private fun Messages(home: HomeActivity, card: Card) {
+    val chat = home.chat
+    val recent = chat.messagesFrom(card.nick).map { Mention(card.nick, it.text, it.time, it.tokens) }
+    val shown = recent + card.older.orEmpty().filter { old -> recent.none { it.text == old.text } }
+    Text("Messages", Modifier.padding(top = 18.dp, bottom = 4.dp), color = Look.quiet, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    if (shown.isEmpty()) Text("Nothing since you connected.", color = Look.quiet, fontSize = 14.sp)
+    shown.take(40).forEach { SaidRow(home, it, showNick = false) }
+    val status = card.olderStatus
+    if (status != null) Text(status, Modifier.padding(top = 6.dp), color = Look.quiet, fontSize = 13.sp)
+    if (card.older == null && status != "Loading…" && chat.me != null) TextButton({ chat.loadOlder(card) }) { Text("Show older messages") }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Badges(badges: List<Flair>) {
+    if (badges.isEmpty()) return
+    FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        badges.forEach { flair ->
+            val context = LocalContext.current
+            Row(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(Look.raised).padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WebImage(remember(flair.url) { Images.get(context, flair.url, keep = true) }, Modifier.size(flair.width.dp, flair.height.dp))
+                Text("  ${flair.label}", fontSize = 13.sp)
+            }
         }
     }
 }

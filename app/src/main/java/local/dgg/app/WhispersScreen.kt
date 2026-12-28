@@ -162,7 +162,7 @@ private fun Mentions(home: HomeActivity) {
         if (mentions?.isEmpty() == true && inbox.mentionsError == null) item { Note("No one has mentioned you lately.") }
         if (!mentions.isNullOrEmpty()) item { Text("Tap one to reply", color = Look.quiet, fontSize = 12.sp) }
         items(mentions.orEmpty()) { said ->
-            Box(Modifier.clickable { home.chat.mention(said.nick); home.chat.search = null; home.tab = HomeActivity.WATCH }) { SaidRow(home, said, showNick = true) }
+            Box(Modifier.clickable { home.mention(said.nick) }) { SaidRow(home, said, showNick = true) }
         }
     }
 }
