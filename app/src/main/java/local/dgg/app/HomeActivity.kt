@@ -194,8 +194,22 @@ class HomeActivity : ComponentActivity() {
     }
 
     fun watch(hash: String) {
+        // Choosing what is already there loads nothing new, so what was held back has to carry on.
+        if (settings.videoHidden) showVideo(carryOn = hash == streams.current)
         streams.current = hash
         site.watch(hash)
+    }
+
+    /** Gives the video's part of the screen to chat, until [showVideo] or until something is chosen to watch. */
+    fun hideVideo() {
+        settings.videoHidden = true
+        panelHidden = false
+        site.holdBack()
+    }
+
+    fun showVideo(carryOn: Boolean = true) {
+        settings.videoHidden = false
+        site.release(carryOn)
     }
 
     /** Plays something tapped in chat or a whisper. */

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -126,7 +127,9 @@ fun HomeScreen(home: HomeActivity) {
         // Worked out here, not by the box, so it is right again after the screen's scale changes.
         val maxWidth = with(density) { constraints.maxWidth.toDp() }
         val maxHeight = with(density) { constraints.maxHeight.toDp() }
-        val wide = maxWidth > maxHeight
+        val onItsSide = maxWidth > maxHeight
+        val hidden = home.settings.videoHidden && !videoOnly
+        val wide = onItsSide && !hidden
         val alone = videoOnly || wide && home.panelHidden
         val panelWidth = if (!wide) maxWidth else when (home.settings.width) {
             0 -> (maxWidth * 0.3f).coerceIn(240.dp, 340.dp)
@@ -139,10 +142,12 @@ fun HomeScreen(home: HomeActivity) {
         // On a tablet on its side there is room for the stream list under the video.
         val roomy = wide && !alone && maxHeight >= 480.dp && maxHeight - top - shape >= 200.dp
         // A phone on its side is short, so everything around chat is kept small.
-        val short = wide && maxHeight < 480.dp
+        val short = onItsSide && maxHeight < 480.dp
         SideEffect { home.sideways = short && !home.floating }
         val videoHeight = if (alone || wide && !roomy) maxHeight else shape
-        val videoTop = if (alone || wide && !roomy) 0.dp else top
+        // A hidden video waits above the screen, at its usual size, so it is there at once when it's wanted again.
+        val videoTop = if (hidden) -shape else if (alone || wide && !roomy) 0.dp else top
+        val chatTop = if (hidden) top else videoTop + videoHeight
 
         val videoStart = if (left && !alone) panelWidth else 0.dp
 
@@ -163,6 +168,8 @@ fun HomeScreen(home: HomeActivity) {
         )
         if (alone && !home.floating) home.popup?.let { PopUpCard(home, it, Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd)) }
         if (videoOnly) return@BoxWithConstraints
+        // Not while it plays: the player has its own buttons there.
+        if (!hidden && !home.site.playing) HideVideo(Modifier.offset(videoStart, videoTop).width(videoWidth), home::hideVideo)
 
         val watch = { hash: String ->
             home.watch(hash)
@@ -179,10 +186,10 @@ fun HomeScreen(home: HomeActivity) {
             !wide || !home.panelHidden, Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd),
             enter = slideInHorizontally { if (left) -it else it }, exit = slideOutHorizontally { if (left) -it else it },
         ) {
-            val edge = if (left) WindowInsetsSides.Start else WindowInsetsSides.End
+            val edge = if (!wide) WindowInsetsSides.Horizontal else if (left) WindowInsetsSides.Start else WindowInsetsSides.End
             val sides = WindowInsets.navigationBars.union(WindowInsets.ime).union(WindowInsets.displayCutout)
             Column(
-                (if (wide) Modifier.width(panelWidth).background(Look.background).padding(top = top) else Modifier.padding(top = videoTop + videoHeight))
+                (if (wide) Modifier.width(panelWidth).background(Look.background).padding(top = top) else Modifier.padding(top = chatTop))
                     .fillMaxHeight()
                     .windowInsetsPadding(sides.only(if (typing) WindowInsetsSides.Bottom + edge else edge)),
             ) {
@@ -217,7 +224,7 @@ fun HomeScreen(home: HomeActivity) {
                         home.tab = i
                     }
                     val shown = tabs.indices.filter { !roomy || it != HomeActivity.STREAMS }
-                    if (wide) SmallTabs(home, shown, open, choose) else Tabs(home, shown, open, choose)
+                    if (wide || short) SmallTabs(home, shown, open, canHide = wide, choose) else Tabs(home, shown, open, choose)
                 }
             }
         }
@@ -232,6 +239,16 @@ fun HomeScreen(home: HomeActivity) {
         home.chat.present?.let { PeopleSheet(home, it) }
         home.chat.card?.let { UserCard(home, it) }
         home.preview?.let { PreviewSheet(home, it) }
+    }
+}
+
+/** In the corner of a video that isn't playing. */
+@Composable
+private fun HideVideo(place: Modifier, hide: () -> Unit) = Box(place, contentAlignment = Alignment.TopEnd) {
+    IconButton(onClick = hide) {
+        Box(Modifier.size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_close), "Hide the video", Modifier.size(20.dp), tint = Color.White)
+        }
     }
 }
 
@@ -272,9 +289,9 @@ private fun Tabs(home: HomeActivity, shown: List<Int>, open: Int, choose: (Int) 
         }
     }
 
-/** Beside the video: icons only, and a button that hides the whole panel. */
+/** On a phone on its side: icons only. Beside the video there is also a button that hides the whole panel. */
 @Composable
-private fun SmallTabs(home: HomeActivity, shown: List<Int>, open: Int, choose: (Int) -> Unit) = Row(
+private fun SmallTabs(home: HomeActivity, shown: List<Int>, open: Int, canHide: Boolean, choose: (Int) -> Unit) = Row(
     Modifier.fillMaxWidth().background(Look.bar).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
 ) {
     shown.forEach { i ->
@@ -282,7 +299,7 @@ private fun SmallTabs(home: HomeActivity, shown: List<Int>, open: Int, choose: (
             CompositionLocalProvider(LocalContentColor provides if (open == i) Look.accent else Look.quiet) { TabIcon(home, i) }
         }
     }
-    Box(Modifier.weight(1f).height(48.dp).clickable { home.panelHidden = true }, contentAlignment = Alignment.Center) {
+    if (canHide) Box(Modifier.weight(1f).height(48.dp).clickable { home.panelHidden = true }, contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_hide), "Hide this side", Modifier.size(24.dp).scale(if (home.settings.chatLeft) -1f else 1f, 1f), tint = Look.quiet)
     }
 }

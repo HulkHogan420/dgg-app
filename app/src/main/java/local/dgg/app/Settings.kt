@@ -177,6 +177,9 @@ class Settings(context: Context, private val changed: () -> Unit, private val ed
     var popups by Flag("popups", true, follow = false)
     var titleStays by Flag("titleStays", false, follow = false)
 
+    /** The whole screen is for chat, and nothing plays. */
+    var videoHidden by Flag("videoHidden", false, follow = false)
+
     /** Beside the video: 0 is narrow, 1 normal, 2 wide. */
     var width: Int
         get() = version.let { prefs.getInt("width", 1) }

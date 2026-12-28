@@ -67,7 +67,7 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
   Without a connection they wait on the phone and are saved later.
 - The site saves all settings at once. If destiny.gg has been open in a browser for a while and you change a setting there,
   it can undo something you just changed in the app. Reload that page first.
-- Text size, whispers in chat, moving emotes, banned messages, the title and the settings for a phone on its side are only for the phone.
+- Text size, whispers in chat, moving emotes, banned messages, the title, hiding the video and the settings for a phone on its side are only for the phone.
 - Link previews load only when you tap a link. YouTube, X and well-known picture sites have one; other sites need
   "Preview pictures from any website" in Chat settings. Posts on X are looked up through fxtwitter.com, as on the site.
 - Search covers what was said since the app connected, up to 3,000 messages.

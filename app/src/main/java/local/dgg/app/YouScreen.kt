@@ -132,6 +132,7 @@ private fun Main(home: HomeActivity) {
         val alerts = home.app.alerts
         val on = listOfNotNull("live".takeIf { alerts.liveOn }, "whispers".takeIf { alerts.whispersOn }, "mentions".takeIf { alerts.mentionsOn })
         Item("Alerts", if (on.isEmpty()) "Off" else "On for ${on.joinToString()}") { home.page = Page.ALERTS }
+        Toggle("Show the video", "Turn off to give chat the whole screen", !home.settings.videoHidden) { if (it) home.showVideo() else home.hideVideo() }
         Toggle("Float the video when I leave", null, float) {
             float = it
             home.floatOnLeave = it
@@ -280,7 +281,7 @@ private fun ChatSettings(home: HomeActivity) {
         Toggle("Preview pictures from any website", "Otherwise only from well-known ones. A website can see that you opened its picture", s.previewAll) { s.previewAll = it }
         Toggle("Show whispers in chat", null, s.whispersInChat) { s.whispersInChat = it }
         Toggle("Start polls folded", null, s.foldPolls) { s.foldPolls = it }
-        Toggle("Keep the title showing", "Otherwise it goes away after a few seconds. Tap the thin line under the video to bring it back", s.titleStays) { s.titleStays = it }
+        Toggle("Keep the title showing", "Otherwise it goes away after a few seconds. Tap the thin line above chat to bring it back", s.titleStays) { s.titleStays = it }
         Toggle("Suggest names and emotes", "While you type", s.suggest) { s.suggest = it }
     }
     Group {

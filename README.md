@@ -67,7 +67,8 @@ To build it yourself, see [the guide](docs/GUIDE.md#build-and-install).
 | Hold a message | Mention, whisper, about or copy |
 | Hold a stream | Watch, share in chat, open outside or copy |
 | Turn the phone sideways | Video and chat side by side |
-| Tap the thin line under the video | The title, search and sleep timer come back |
+| Tap the X on a video that isn't playing | Chat gets the whole screen. The blue TV button brings the video back |
+| Tap the thin line above chat | The title, search and sleep timer come back |
 | Go home during a video | The video floats |
 
 Turn on alerts in **You > Alerts**.

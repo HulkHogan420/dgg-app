@@ -113,10 +113,11 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
     var chosen by remember { mutableStateOf<MessageRow?>(null) }
 
     var sleeping by remember { mutableStateOf(false) }
-    // Shown for a moment, and again for each new stream.
-    var titleOpen by remember(home.streams.current) { mutableStateOf(true) }
+    val hidden = home.settings.videoHidden
+    // Shown for a moment, and again for each new stream, when Destiny goes live and when the video is hidden.
+    var titleOpen by remember(home.streams.current, home.streams.live.isEmpty(), hidden) { mutableStateOf(true) }
     val stays = home.settings.titleStays
-    LaunchedEffect(titleOpen, home.streams.current, stays, sleeping, showTitle) {
+    LaunchedEffect(titleOpen, home.streams.current, home.streams.live.isEmpty(), hidden, stays, sleeping, showTitle) {
         if (!titleOpen || stays || sleeping || !showTitle) return@LaunchedEffect
         delay(8000)
         titleOpen = false
@@ -186,7 +187,10 @@ private fun NowPlaying(home: HomeActivity, sleep: () -> Unit) {
             Icon(painterResource(R.drawable.ic_eye), "Highlight people watching the same stream", Modifier.size(20.dp), tint = if (home.chat.sameStream) Look.accent else Look.quiet)
         }
         IconButton(onClick = { home.chat.search = "" }) { Icon(painterResource(R.drawable.ic_search), "Search chat", tint = Look.quiet) }
-        IconButton(onClick = sleep) {
+        // There is nothing to stop while the video is hidden, so its button takes that place.
+        if (home.settings.videoHidden) IconButton(onClick = { home.showVideo() }) {
+            Icon(painterResource(R.drawable.ic_tv), "Show the video", Modifier.size(20.dp), tint = Look.accent)
+        } else IconButton(onClick = sleep) {
             Icon(painterResource(R.drawable.ic_moon), "Sleep timer", Modifier.size(20.dp), tint = if (home.sleepAt > 0) Look.accent else Look.quiet)
         }
         if (streams.current.isNotEmpty()) {

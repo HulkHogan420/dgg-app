@@ -42,6 +42,9 @@ class Site(
     private var port: WebExtension.Port? = null
     private var player: MediaSession? = null
     private var pausedByApp = false
+
+    /** Something would be playing if the video wasn't hidden. */
+    private var heldBack = false
     private var lastCrash = 0L
 
     /** Shows the page. After a crash it must let go of the page and take it again, or it stays black. */
@@ -144,6 +147,19 @@ class Site(
         pausedByApp = false
         turns.forget()
         player?.pause()
+    }
+
+    /** Stops the video because it was hidden. */
+    fun holdBack() {
+        if (!playing) return
+        pause()
+        heldBack = true
+    }
+
+    /** The video is back on screen. */
+    fun release(carryOn: Boolean) {
+        if (heldBack && carryOn) play()
+        heldBack = false
     }
 
     fun exitFullscreen() = session.exitFullScreen()
@@ -309,6 +325,8 @@ class Site(
             player = mediaSession
             playingChanged(true)
             when {
+                // Streams start by themselves when the page loads.
+                activity.settings.videoHidden -> holdBack()
                 !activity.visible && !listening -> pauseForNow()
                 // Refused, such as during a call. On screen it was your own choice.
                 !turns.started() && !activity.visible -> pauseForNow()
