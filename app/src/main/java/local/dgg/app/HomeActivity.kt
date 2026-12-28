@@ -43,6 +43,7 @@ class HomeActivity : ComponentActivity() {
     val settings by lazy { Settings(this, { chat.settingsChanged() }) { chat.settingsEdited() } }
     val chat by lazy { Chat(this) }
     val inbox by lazy { Inbox(this) }
+    val tv by lazy { TvLink(this) }
     lateinit var site: Site
         private set
 
@@ -193,6 +194,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         unregisterReceiver(pipButton)
+        tv.stop()
         mainHandler.removeCallbacks(sleep)
         mainHandler.removeCallbacks(dropPopUp)
         ChatService.stop(this)

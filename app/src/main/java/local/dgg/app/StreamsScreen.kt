@@ -84,7 +84,7 @@ fun StreamsScreen(home: HomeActivity, watch: (String) -> Unit) {
         GridCells.Adaptive(300.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "destiny", span = whole) { DestinyCard(streams) { watch("") } }
+        item(key = "destiny", span = whole) { DestinyCard(streams, { chosen = Watchable("", "Destiny", streams.title, null, "kick", url = "https://kick.com/destiny") }) { watch("") } }
         streams.hosting?.let { section("Destiny is hosting", listOf(it)) }
         item(key = "open", span = whole) { OpenBox(home, watch) }
         section("Chat is watching", streams.watched)
@@ -98,8 +98,9 @@ fun StreamsScreen(home: HomeActivity, watch: (String) -> Unit) {
 }
 
 @Composable
-private fun DestinyCard(streams: Streams, watch: () -> Unit) {
-    val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Look.card).clickable(onClick = watch)
+@OptIn(ExperimentalFoundationApi::class)
+private fun DestinyCard(streams: Streams, choose: () -> Unit, watch: () -> Unit) {
+    val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Look.card).combinedClickable(onLongClick = choose, onClick = watch)
     BoxWithConstraints {
         if (maxWidth < 560.dp) Column(card) {
             Preview(streams, Modifier.fillMaxWidth().aspectRatio(2.4f))
@@ -232,7 +233,9 @@ private fun StreamMenu(home: HomeActivity, item: Watchable, watch: (String) -> U
                 text, Modifier.fillMaxWidth().clickable { run(); close() }.padding(horizontal = 20.dp, vertical = 14.dp), fontSize = 16.sp,
             )
             action("Watch") { watch(item.hash) }
-            if (home.chat.me != null) {
+            // The PS5 plays only live ones.
+            if (home.streams.run { item !in past && item !in videos } && Tv.target(item.hash) != null) action("Play on PS5") { home.tv.play(item.hash) }
+            if (home.chat.me != null && item.hash.isNotEmpty()) {
                 action("Put in my chat message") {
                     home.chat.mention(item.hash)
                     home.chat.search = null

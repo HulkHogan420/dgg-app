@@ -239,6 +239,7 @@ fun HomeScreen(home: HomeActivity) {
         home.chat.present?.let { PeopleSheet(home, it) }
         home.chat.card?.let { UserCard(home, it) }
         home.preview?.let { PreviewSheet(home, it) }
+        if (home.tv.asking) TvDialog(home)
     }
 }
 

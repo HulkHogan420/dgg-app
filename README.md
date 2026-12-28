@@ -40,6 +40,7 @@ DGG brings destiny.gg to your phone as a real app. Chat, whispers, polls, emotes
 | **Chat** | Emotes that move, badges, name colours, combos, search, replies and polls |
 | **Whispers and mentions** | In their own tab, with alerts you can reply to |
 | **Floating video** | Leave the app and the stream keeps playing in a small window |
+| **Play on PS5** | Send a stream to [DGG for PS5](https://github.com/HulkHogan420/dgg-ps5) on the same Wi-Fi: hold it in the Streams tab |
 | **Sound in the background** | Keep listening after you leave the app, with a sleep timer |
 | **Go-live alerts** | A message when Destiny goes live |
 | **Sideways and tablet layouts** | Video and chat side by side, with chat on either side |

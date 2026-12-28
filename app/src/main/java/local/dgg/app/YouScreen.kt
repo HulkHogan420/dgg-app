@@ -143,6 +143,7 @@ private fun Main(home: HomeActivity) {
         }
         val left = secondsUntil(home.sleepAt)
         Item("Sleep timer", if (home.sleepAt > 0) "Stops the video in ${(left + 59) / 60} min" else "Off") { sleeping = true }
+        Item("Play on PS5", if (home.tv.connected) "Connected" else "Send streams to DGG on your PS5") { home.tv.open() }
     }
     Group {
         Item("Website view", "The full site, with your scripts") { home.openWebsite() }
