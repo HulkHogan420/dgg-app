@@ -340,7 +340,7 @@ fun UserCard(home: HomeActivity, card: Card) {
                     color = Look.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 )
                 if (!isMe && chat.me != null) action("Whisper") { home.inbox.openWith(card.nick) }
-                action("Mention") { chat.mention(card.nick); home.tab = HomeActivity.WATCH }
+                action("Mention") { chat.mention(card.nick); chat.search = null; home.tab = HomeActivity.WATCH }
                 val focused = card.nick.equals(chat.focus, true)
                 action(if (focused) "Stop highlighting" else "Highlight") { chat.focus = if (focused) null else card.nick }
                 if (!isMe) {

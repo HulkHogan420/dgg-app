@@ -581,7 +581,7 @@ class Chat(private val home: HomeActivity) {
                 val to = json.optJSONObject("recipient")?.optString("nick").orEmpty().ifEmpty { "someone" }
                 "$nick gifted $to a $label subscription" to "gift"
             }
-            "MASSGIFT" -> "$nick gifted $quantity $label ${if (quantity == 1) "sub" else "subs"} to the community" to "$quantity gifts"
+            "MASSGIFT" -> "$nick gifted $quantity $label ${if (quantity == 1) "sub" else "subs"} to the community" to if (quantity == 1) "1 gift" else "$quantity gifts"
             "DONATION" -> String.format(Locale.US, "$%,.2f", cents / 100.0).let { "$nick donated $it" to it }
             else -> return null
         }

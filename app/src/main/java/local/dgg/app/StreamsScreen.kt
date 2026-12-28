@@ -235,6 +235,7 @@ private fun StreamMenu(home: HomeActivity, item: Watchable, watch: (String) -> U
             if (home.chat.me != null) {
                 action("Put in my chat message") {
                     home.chat.mention(item.hash)
+                    home.chat.search = null
                     home.tab = HomeActivity.WATCH
                 }
             }
