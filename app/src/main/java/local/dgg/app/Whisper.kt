@@ -1,5 +1,7 @@
 package local.dgg.app
 
+// One whisper, and putting those that chat brought together with those the site has.
+
 data class Whisper(val key: Long, val fromMe: Boolean, val text: String, val time: Long, val tokens: List<Token>, val failed: Boolean = false)
 
 /** Two copies of one whisper can have slightly different times: the site's, chat's or this phone's. */

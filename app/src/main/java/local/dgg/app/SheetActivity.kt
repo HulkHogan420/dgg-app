@@ -28,6 +28,7 @@ class SheetActivity : Activity() {
     private var canGoBack = false
     private val isLogin get() = intent.getBooleanExtra(LOGIN, false)
 
+    /** Builds a bar with a close button and the page under it. The page gets no permissions, such as the camera or alerts. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val dp = resources.displayMetrics.density

@@ -17,6 +17,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 
+// Getting along with the sound of other apps, and keeping the sound on when the app isn't on screen.
+
 /** Takes turns with the sound of other apps, and pauses for calls or when headphones are unplugged. */
 class Turns(private val context: Context, private val pause: () -> Unit, private val play: () -> Unit) {
     private val audio by lazy { context.getSystemService(AudioManager::class.java) }

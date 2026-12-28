@@ -48,6 +48,10 @@ import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 import kotlin.math.abs
 
+/**
+ * Website view: the whole site as in a browser, with your own scripts through Violentmonkey. The round DGG button has its menu.
+ * Pages that the site opens in a new window, such as a login, come in a layer on top.
+ */
 class MainActivity : Activity() {
     private lateinit var runtime: GeckoRuntime
     private lateinit var extensions: Extensions
@@ -514,6 +518,7 @@ class MainActivity : Activity() {
 
     // ---- Views ----------------------------------------------------------------------------
 
+    /** Puts the screen together: the site, the layer for pages in a new window with a bar to close them, and the DGG button. */
     private fun buildViews() {
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         mainView = GeckoView(this)
@@ -571,6 +576,7 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    /** Lets a finger move [view] around. A touch that hardly moves is still a tap. */
     private fun makeDraggable(view: View) {
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         var downX = 0f
@@ -607,6 +613,7 @@ class MainActivity : Activity() {
 
     // ---- Debug menu -----------------------------------------------------------------------
 
+    /** The DGG button's menu. It holds only what makes sense right now. */
     private fun showMenu() {
         val items = ArrayList<Pair<String, () -> Unit>>()
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE

@@ -43,6 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// The Whispers tab: conversations, mentions, and one conversation.
+
+/** The tab itself: a login button, the lists, or the conversation that is open. */
 @Composable
 fun WhispersScreen(home: HomeActivity) {
     val inbox = home.inbox
@@ -87,6 +90,7 @@ private fun Note(text: String, retry: (() -> Unit)? = null) = Column(
     if (retry != null) TextButton(retry) { Text("Try again") }
 }
 
+/** Everyone you whispered with, and a search. The search also offers to whisper to a name that isn't there yet. */
 @Composable
 private fun Conversations(home: HomeActivity) {
     val inbox = home.inbox
@@ -151,6 +155,7 @@ private fun ConversationRow(item: Conversation, open: () -> Unit) = Row(
     }
 }
 
+/** Where your name came up. Tap one to answer in chat. */
 @Composable
 private fun Mentions(home: HomeActivity) {
     val inbox = home.inbox
@@ -169,6 +174,7 @@ private fun Mentions(home: HomeActivity) {
 
 // ---- One conversation ---------------------------------------------------------------------
 
+/** One conversation, with the newest at the bottom. What you wrote stays in the box if it couldn't be sent. */
 @Composable
 private fun TalkScreen(home: HomeActivity, talk: Talk) {
     val inbox = home.inbox
@@ -212,6 +218,7 @@ private fun TalkScreen(home: HomeActivity, talk: Talk) {
     if (picking) EmotePicker(home, { talk.draft = cursor.insert(talk.draft, it) }) { picking = false }
 }
 
+/** One whisper. */
 @Composable
 private fun Bubble(home: HomeActivity, whisper: Whisper) = Column(
     Modifier.fillMaxWidth(), horizontalAlignment = if (whisper.fromMe) Alignment.End else Alignment.Start,

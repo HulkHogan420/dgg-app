@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+// The Streams tab.
+
 /** Such as "4h 22m". */
 private fun length(millis: Long): String {
     val minutes = millis / 60_000
@@ -185,6 +187,7 @@ private fun OpenBox(home: HomeActivity, watch: (String) -> Unit) {
 private fun Heading(text: String) =
     Text(text, Modifier.padding(top = 10.dp), color = Look.quiet, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
+/** One stream or video in the list. Tap to [watch], hold to [choose] what else to do with it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StreamCard(item: Watchable, selected: Boolean, choose: () -> Unit, watch: () -> Unit) {

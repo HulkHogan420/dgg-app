@@ -8,6 +8,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+// What there is to watch: Destiny's stream, what people in chat are watching, videos and events.
+
 /** One thing to watch. [hash] is its short address on the site. */
 class Watchable(
     val hash: String, val name: String, val title: String, val picture: String?, val platform: String,

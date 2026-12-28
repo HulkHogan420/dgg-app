@@ -1,3 +1,4 @@
+// Just enough of Android's own saved settings for the tests to run on a computer.
 package android.content
 interface SharedPreferences {
     val all: Map<String, *>

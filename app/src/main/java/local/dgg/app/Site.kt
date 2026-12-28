@@ -17,6 +17,8 @@ import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.SlowScriptResponse
 import org.mozilla.geckoview.WebExtension
 
+// The hidden page of the site that plays the video and brings chat, and how the rest of the app talks to it.
+
 /** The way to the site. Paths are the site's own data addresses, starting with /api/. */
 interface Link {
     /** Sends a line to chat, such as MSG {"data":"hi"}. */

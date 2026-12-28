@@ -98,6 +98,10 @@ class Chat(private val home: HomeActivity) {
 
     // ---- Events from chat -----------------------------------------------------------------
 
+    /**
+     * One line from chat, or from the helper page: its name and what comes with it. Those here are about the connection or
+     * bring a list. The others go on to [handleObject]. A line that can't be read is only noted in the log.
+     */
     fun handle(event: String, data: String) {
         try {
             when (event) {
@@ -166,6 +170,7 @@ class Chat(private val home: HomeActivity) {
         }
     }
 
+    /** Everything that happens in chat once it is connected. What was seen before is left out, as chat repeats itself after reconnecting. */
     private fun handleObject(event: String, json: JSONObject) {
         val nick = json.optString("nick")
         val text = json.optString("data")
@@ -302,6 +307,10 @@ class Chat(private val home: HomeActivity) {
 
     // ---- Messages -------------------------------------------------------------------------
 
+    /**
+     * An ordinary message. Several of the same emote in a row become one line with a count. If it is about you, it is also
+     * put with the mentions, shown over a video without chat, and alerted if you want that.
+     */
     private fun message(person: Person, raw: String, time: Long) {
         val action = raw.startsWith("/me ")
         val text = if (action) raw.drop(4) else raw
@@ -347,6 +356,7 @@ class Chat(private val home: HomeActivity) {
     private fun isAboutMe(person: Person, text: String) = !isMe(person.nick) && highlight?.containsMatchIn(text) == true
     private fun isFavorite(person: Person) = !isMe(person.nick) && person.nick.lowercase() in highlightNicks
 
+    /** Some emotes are only for subscribers. For others who write them they stay words. */
     fun canUse(person: Person, emote: Emote) =
         person.isModerator || if (emote.patreon) person.patreon else emote.tier <= person.tier
 

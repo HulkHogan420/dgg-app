@@ -55,6 +55,7 @@ class Preview private constructor(val link: LinkToken, private val kind: Kind, p
     var failed by mutableStateOf(false)
         private set
 
+    /** Fetches what is behind the link, away from the main thread. Only what is shown is set there. */
     fun load() = worker.execute {
         try {
             when (kind) {

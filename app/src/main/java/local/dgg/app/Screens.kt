@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.mozilla.geckoview.GeckoView
 
+// The frame around everything: colours, the tabs, and where the video and chat go on a phone, on its side and on a tablet.
+
 object Look {
     val background = Color(0xFF0B0D12)
     val bar = Color(0xFF11141C)

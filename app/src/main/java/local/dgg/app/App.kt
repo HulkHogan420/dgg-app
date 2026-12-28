@@ -12,6 +12,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+// What lasts as long as the app itself: the browser engine, the alerts, what is on screen, and the log.
+
 class App : Application() {
     val alerts by lazy { Alerts(this) }
 

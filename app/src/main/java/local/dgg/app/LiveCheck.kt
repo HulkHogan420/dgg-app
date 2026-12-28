@@ -15,6 +15,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import kotlin.concurrent.thread
 
+// Looks now and then whether Destiny went live, also while the app is closed.
+
 /** Runs about every 15 minutes, even when the app is closed. It never starts the browser engine. */
 class LiveCheckJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {

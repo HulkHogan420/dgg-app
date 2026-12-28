@@ -67,6 +67,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+// Pieces that chat is put together from: swiping to reply, donations, polls, and the card about someone.
+
 /** Such as "5 min. ago". */
 fun ago(time: Long): String = if (time <= 0) "" else if (System.currentTimeMillis() - time < 60_000) "Just now" else
     DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
@@ -189,6 +191,7 @@ fun SupportBar(home: HomeActivity) {
 
 // ---- Polls --------------------------------------------------------------------------------
 
+/** The poll above chat. Tap the question to fold it, or an answer to vote. [room] is how tall the answers may get. */
 @Composable
 fun PollCard(home: HomeActivity, poll: Poll, room: Dp) {
     val left = secondsUntil(poll.endsAt)
@@ -254,6 +257,10 @@ fun FocusBar(who: String, stop: () -> Unit) = Row(
 
 // ---- User card ----------------------------------------------------------------------------
 
+/**
+ * The panel about someone, from the bottom: who they are, your note, what they watch, what you can do, and what they said.
+ * It opens at once with what chat knows, and the rest comes when the site has answered.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun UserCard(home: HomeActivity, card: Card) {
@@ -357,6 +364,7 @@ private fun Messages(home: HomeActivity, card: Card) {
     if (card.older == null && status != "Loading…" && chat.me != null) TextButton({ chat.loadOlder(card) }) { Text("Show older messages") }
 }
 
+/** Their badges, each with its name. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Badges(badges: List<Flair>) {

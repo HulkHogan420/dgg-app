@@ -1,3 +1,4 @@
+// Just enough of Compose for the tests to run on a computer: a value that can be changed, and nothing on screen.
 package androidx.compose.runtime
 import kotlin.reflect.KProperty
 class MutableState<T>(var value: T)

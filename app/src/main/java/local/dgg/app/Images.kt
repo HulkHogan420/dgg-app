@@ -34,6 +34,8 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
+// Pictures from the web: loading and keeping them, moving ones, and the lists of emotes and badges.
+
 /** Small web helper for public files. Call from a background thread. */
 fun download(url: String, limit: Int = Int.MAX_VALUE): ByteArray {
     val connection = URL(url).openConnection() as HttpURLConnection

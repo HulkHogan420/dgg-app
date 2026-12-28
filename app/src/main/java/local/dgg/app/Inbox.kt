@@ -12,6 +12,8 @@ import org.json.JSONObject
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 
+// Whispers and mentions: loading them from the site, and keeping them while the app is open.
+
 /** Reads the site's times, which come as numbers or as text. 0 if it can't. */
 fun timeOf(value: Any?): Long = when (value) {
     is Number -> value.toLong().let { if (it in 1..99_999_999_999) it * 1000 else it }
@@ -112,6 +114,10 @@ class Inbox(private val home: HomeActivity) {
         mainHandler.postDelayed({ if (mine == request) load() }, 300)
     }
 
+    /**
+     * Asks the site for conversations: the newest, or with [older] the next page. An answer that comes after
+     * something else was asked, such as another search, is left out.
+     */
     fun load(older: Boolean = false) {
         if (account == null) return
         val mine = ++request

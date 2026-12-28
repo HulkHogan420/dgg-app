@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
+// The You tab and its pages: profile, chat settings, highlights, ignored people, notes and alerts.
+
 /** The pages of the You tab. */
 enum class Page(val title: String) {
     MAIN("You"), PROFILE("Profile"), CHAT("Chat settings"), WORDS("Highlights"), IGNORED("Ignored people"), NOTES("Notes on people"), ALERTS("Alerts");
@@ -101,6 +103,7 @@ private fun OnePage(home: HomeActivity, page: Page) {
     }
 }
 
+/** The first page: who you are, and the ways to everything else. */
 @Composable
 private fun Main(home: HomeActivity) {
     val me = home.chat.me
@@ -167,6 +170,7 @@ private fun Main(home: HomeActivity) {
 
 // ---- Profile ------------------------------------------------------------------------------
 
+/** Your own card as others see it, your subscription, and logging out. Details are changed on the site itself. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Profile(home: HomeActivity) {
@@ -258,6 +262,7 @@ private fun Initial(nick: String?, color: Color) =
 
 // ---- Chat settings ------------------------------------------------------------------------
 
+/** Everything about how chat looks. Most is saved to your account; the text at the top says what isn't. */
 @Composable
 private fun ChatSettings(home: HomeActivity) {
     val s = home.settings
@@ -395,6 +400,7 @@ private fun NameList(hint: String, names: List<String>, add: (String) -> Unit, r
 
 // ---- Alerts -------------------------------------------------------------------------------
 
+/** Which alerts you want, and a warning if Android holds them back. */
 @Composable
 private fun AlertSettings(home: HomeActivity) {
     val alerts = home.app.alerts

@@ -105,6 +105,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+// The chat itself: what is above it, the messages, the search, the message box and the emotes.
+
+/**
+ * The whole chat, from top to bottom: title, donations, pinned message, poll, messages and the message box.
+ * [typing] and [short] mean there is little room, so some of it is left out.
+ */
 @Composable
 fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: Boolean) {
     val chat = home.chat
@@ -157,6 +163,7 @@ private fun TitleHandle(open: () -> Unit) = Box(
     contentAlignment = Alignment.Center,
 ) { Box(Modifier.size(36.dp, 4.dp).background(Look.quiet.copy(alpha = 0.6f), RoundedCornerShape(2.dp))) }
 
+/** The bar with the stream's title, how many are in chat, and buttons for people, search and the sleep timer. */
 @Composable
 private fun NowPlaying(home: HomeActivity, sleep: () -> Unit) {
     val streams = home.streams
@@ -250,6 +257,7 @@ fun SleepDialog(home: HomeActivity, close: () -> Unit) {
     )
 }
 
+/** Finding what was said, instead of chat. If [text] is someone's name, their card is offered first. */
 @Composable
 private fun SearchScreen(home: HomeActivity, text: String) {
     val chat = home.chat
@@ -290,6 +298,10 @@ private fun SearchScreen(home: HomeActivity, text: String) {
 
 // ---- Messages -----------------------------------------------------------------------------
 
+/**
+ * The list of messages. It follows the newest until you scroll with your finger, and again once you are back at the bottom.
+ * [choose] is called for a message that is held.
+ */
 @Composable
 private fun Messages(home: HomeActivity, modifier: Modifier, choose: (MessageRow) -> Unit) {
     val rows = home.chat.rows
@@ -358,6 +370,7 @@ fun Scaled(size: Float, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(normal.density * size, normal.fontScale), content = content)
 }
 
+/** One line of chat, whichever kind it is: a message, an emote with a count, a notice, or something special. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RowView(home: HomeActivity, row: Row, choose: (MessageRow) -> Unit) {
@@ -582,6 +595,10 @@ private fun MessageMenu(home: HomeActivity, row: MessageRow, close: () -> Unit) 
 
 // ---- Writing ------------------------------------------------------------------------------
 
+/**
+ * The box to write in, for chat and for whispers. Shows a login button to those who aren't logged in.
+ * [cursor] is kept outside, so that an emote from the picker lands in the right place.
+ */
 @Composable
 fun Composer(
     home: HomeActivity, draft: String, change: (String) -> Unit, cursor: Cursor, hint: String, pickEmote: () -> Unit, send: () -> Unit,
@@ -674,6 +691,7 @@ private fun Suggestions(home: HomeActivity, word: String, use: (String) -> Unit)
     }
 }
 
+/** All emotes you can use, starred ones first. Tap one to [pick] it, hold it to star it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmotePicker(home: HomeActivity, pick: (String) -> Unit, close: () -> Unit) {

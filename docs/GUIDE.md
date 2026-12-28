@@ -87,6 +87,7 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 
 ## Where things are
 
+- `App.kt`: what lasts as long as the app itself: the browser engine and the log
 - `HomeActivity.kt`: the main screen's link to Android: floating video, fullscreen, settings
 - `Screens.kt`: colours, tabs, and the phone, sideways and tablet layouts. `Motion.kt`: animations
 - `StreamsScreen.kt`: Streams. `YouScreen.kt`: You, profile and settings

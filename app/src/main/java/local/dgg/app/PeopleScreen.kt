@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+// The panel that shows who is in chat, by group.
+
 /** The site's groups, in its order. Someone belongs to the first one that fits. */
 private val groups = listOf(
     "Admins" to listOf("admin"), "Moderators" to listOf("moderator"), "Broadcasters" to listOf("flair12"), "VIPs" to listOf("vip"),
