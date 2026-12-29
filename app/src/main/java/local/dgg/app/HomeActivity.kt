@@ -44,6 +44,11 @@ class HomeActivity : ComponentActivity() {
     val chat by lazy { Chat(this) }
     val inbox by lazy { Inbox(this) }
     val tv by lazy { TvLink(this) }
+    // Without a name of our own, Android would also say which phone this is.
+    val updates by lazy {
+        val own = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        Updates(applicationContext, own, { String(download(Links.NEWEST, 1_000_000, "DGG")) }) { mainHandler.post(it) }
+    }
     lateinit var site: Site
         private set
 
@@ -156,6 +161,7 @@ class HomeActivity : ComponentActivity() {
         site.shown()
         inbox.seen()
         chat.checkSettings()
+        updates.check()
         applyAlerts()
     }
 

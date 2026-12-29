@@ -149,6 +149,7 @@ private fun Main(home: HomeActivity) {
         Item("Play on PS5", if (home.tv.connected) "Connected" else "Send streams to DGG on your PS5") { home.tv.open() }
     }
     Group {
+        home.updates.newer?.let { Item("DGG $it is out", "Opens the download page", Look.gold) { home.openLink(Links.DOWNLOAD) } }
         Item("Website view", "The full site, with your scripts") { home.openWebsite() }
         Item("Reload video and chat") { home.site.reload() }
         Item("App log") { showLog = true }

@@ -137,6 +137,7 @@ fun ChatScreen(home: HomeActivity, showTitle: Boolean, typing: Boolean, short: B
         val poll = chat.poll?.takeIf { !it.closed && !(typing && short) }
         // With the keyboard or a poll on a short screen there is little room, and the message box must always fit.
         val tight = typing || short && poll != null
+        Appear(home.updates.untold.takeIf { !tight }) { UpdateBar(home, it) }
         Appear(chat.support.takeIf { it.isNotEmpty() && !tight }) { SupportBar(home) }
         Appear(chat.pinned.takeIf { !tight }) { PinnedBar(home, it, if (short) 100.dp else 220.dp) }
         Appear(poll) { PollCard(home, it, if (typing || short) 110.dp else 230.dp) }
@@ -210,6 +211,19 @@ private fun NowPlaying(home: HomeActivity, sleep: () -> Unit) {
             }
         }
     }
+}
+
+/** Says that there is a newer version, until it is closed or tapped. */
+@Composable
+private fun UpdateBar(home: HomeActivity, version: String) = Row(
+    Modifier.fillMaxWidth().background(Look.bar).clickable { home.updates.close(); home.openLink(Links.DOWNLOAD) }.padding(start = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Text("DGG $version is out", color = Look.gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Tap to open the download page", color = Look.quiet, fontSize = 12.sp)
+    }
+    IconButton(onClick = home.updates::close) { Icon(painterResource(R.drawable.ic_close), "Close", Modifier.size(18.dp), tint = Look.quiet) }
 }
 
 @Composable

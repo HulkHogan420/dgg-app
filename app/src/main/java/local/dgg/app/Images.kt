@@ -37,8 +37,9 @@ import java.util.concurrent.Executors
 // Pictures from the web: loading and keeping them, moving ones, and the lists of emotes and badges.
 
 /** Small web helper for public files. Call from a background thread. */
-fun download(url: String, limit: Int = Int.MAX_VALUE): ByteArray {
+fun download(url: String, limit: Int = Int.MAX_VALUE, name: String? = null): ByteArray {
     val connection = URL(url).openConnection() as HttpURLConnection
+    if (name != null) connection.setRequestProperty("User-Agent", name)
     connection.connectTimeout = 15_000
     connection.readTimeout = 15_000
     try {

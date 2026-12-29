@@ -16,6 +16,9 @@ object Links {
     const val EMOTES = "https://r2cdn.$DOMAIN/emotes/emotes"
     const val FLAIRS = "https://r2cdn.$DOMAIN/flairs/flairs"
     const val LIVE_STATUS = "${ROOT}api/info/stream"
+    /** The newest version of this app: what to ask, and the page to get it from. */
+    const val NEWEST = "https://api.github.com/repos/HulkHogan420/dgg-app/releases/latest"
+    const val DOWNLOAD = "https://github.com/HulkHogan420/dgg-app/releases/latest"
     const val SCRIPT_SEARCH = "https://greasyfork.org/en/scripts/by-site/$DOMAIN"
 
     enum class Kind { SITE, OUTSIDE, SCRIPT, OTHER_APP, BLOCKED }

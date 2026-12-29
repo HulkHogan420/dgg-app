@@ -110,6 +110,7 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 - `Words.kt`: finds links and names in messages
 - `Alerts.kt`: notifications, their settings and replies
 - `LiveCheck.kt`: the 15-minute go-live check
+- `Updates.kt`: finding out about newer versions. It only says so, and never downloads anything
 - `ChatService.kt`: keeps chat connected in the background
 - `Links.kt`: site addresses and link types
 - `Files.kt`: uploads and downloads
