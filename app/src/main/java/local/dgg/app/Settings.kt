@@ -184,6 +184,11 @@ class Settings(context: Context, private val changed: () -> Unit, private val ed
     var width: Int
         get() = version.let { prefs.getInt("width", 1) }
         set(value) = save { putInt("width", value) }
+
+    /** Where Destiny's own stream opens. */
+    var platform: Int
+        get() = version.let { prefs.getInt("platform", LAST_USED) }
+        set(value) = save { putInt("platform", value) }
     var removed: Int
         get() = version.let { prefs.getInt("removed", FOLD) }
         set(value) = save { putInt("removed", value) }
@@ -221,5 +226,9 @@ class Settings(context: Context, private val changed: () -> Unit, private val ed
         const val REMOVE = 0
         const val FOLD = 1
         const val KEEP = 2
+
+        const val LAST_USED = 0
+        const val YOUTUBE = 1
+        const val KICK = 2
     }
 }

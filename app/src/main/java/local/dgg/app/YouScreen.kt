@@ -136,6 +136,16 @@ private fun Main(home: HomeActivity) {
         val on = listOfNotNull("live".takeIf { alerts.liveOn }, "whispers".takeIf { alerts.whispersOn }, "mentions".takeIf { alerts.mentionsOn })
         Item("Alerts", if (on.isEmpty()) "Off" else "On for ${on.joinToString()}") { home.page = Page.ALERTS }
         Toggle("Show the video", "Turn off to give chat the whole screen", !home.settings.videoHidden) { if (it) home.showVideo() else home.hideVideo() }
+        Text("Open Destiny's stream on", Modifier.padding(16.dp, 10.dp, 16.dp, 0.dp), fontSize = 16.sp)
+        Text(
+            "If he isn't live there, the other one opens. You can still switch while watching",
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), color = Look.quiet, fontSize = 13.sp,
+        )
+        Choices(listOf(Settings.LAST_USED to "Last used", Settings.YOUTUBE to "YouTube", Settings.KICK to "Kick"), home.settings.platform) {
+            home.settings.platform = it
+            home.site.preferPlatform()
+            home.site.switchToPreferred()
+        }
         Toggle("Float the video when I leave", null, float) {
             float = it
             home.floatOnLeave = it
@@ -216,7 +226,12 @@ private fun Profile(home: HomeActivity) {
     Group {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("What others see", color = Look.quiet, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Fact("Bio", text("bio"))
+            text("bio")?.let { bio ->
+                Row {
+                    Text("Bio", Modifier.width(80.dp), color = Look.quiet, fontSize = 15.sp)
+                    RichText(home, bio)
+                }
+            } ?: Fact("Bio", null)
             Fact("Gender", text("gender")?.replaceFirstChar(Char::uppercase))
             Fact("Age", text("age")?.let { if (it == "under-18") "Under 18" else it })
         }

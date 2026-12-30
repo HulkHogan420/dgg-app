@@ -240,6 +240,13 @@ function startNative() {
       location.hash = msg.text;
     } else if (msg.cmd === "fetch") {
       ask(JSON.parse(msg.text));
+    } else if (msg.cmd === "prefer") {
+      // The site's own memory of where to open Destiny's stream.
+      localStorage.setItem("savedPlatform", msg.text);
+    } else if (msg.cmd === "switch") {
+      // The site's button goes to the next one each time.
+      const there = () => (document.querySelector("#embed iframe")?.src || "").split("/")[2]?.includes(msg.text + ".");
+      for (let i = 0; i < 4 && !there(); i++) document.querySelector("#change-platform-btn")?.click();
     } else if (msg.cmd === "platform") {
       document.querySelector("#change-platform-btn")?.click();
     }

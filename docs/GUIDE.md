@@ -32,6 +32,7 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 | Chat message format | Unknown kinds of message are skipped; a big change needs an app update |
 | Emote and badge list addresses | The last saved lists are used |
 | Live stream list address | Streams stays empty; chat still works |
+| How the site remembers YouTube or Kick | Destiny's stream opens where the site likes; switching by hand still works |
 | Video box on `/bigscreen` | The biggest player on the page is used instead |
 | Domain `destiny.gg` (`Links.kt`) | A new domain needs an app update |
 | Live status address, for go-live alerts | You get an alert saying the check is broken |

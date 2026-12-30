@@ -126,6 +126,7 @@ class HomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         site = Site(this) { event, data ->
             if (event.startsWith("dggApi:")) streams.handle(event, data) else chat.handle(event, data)
+            if (event == "dggApi:streamInfo" && streams.live.isEmpty()) site.offline()
         }
         link = site
         app.home = WeakReference(this)

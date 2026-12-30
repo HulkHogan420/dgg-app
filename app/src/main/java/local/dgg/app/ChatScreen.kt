@@ -507,6 +507,23 @@ private fun EmoteView(emote: Emote, scale: Float, animate: Boolean, always: Bool
     EmoteImage(picture, emote, Modifier.size((emote.width * scale).dp, (emote.height * scale).dp), animate, LocalReplay.current, always)
 }
 
+/** Something written outside chat, such as a bio, with its emotes and links. Tapping it plays the emotes again. */
+@Composable
+fun RichText(home: HomeActivity, written: String, place: Modifier = Modifier) {
+    val emotes = home.assets.emotes
+    val tokens = remember(written, emotes) {
+        // Chat has no line breaks, but a bio can.
+        written.lines().flatMapIndexed { i, line -> (if (i > 0) listOf(Words("\n")) else emptyList()) + home.chat.tokens(line, null) }
+    }
+    val (text, pictures) = rich(home, tokens, null)
+    Replayable { replay ->
+        Text(
+            text, place.clickable(enabled = pictures.isNotEmpty(), onClick = replay),
+            fontSize = 15.sp, lineHeight = lineHeight(pictures), inlineContent = pictures,
+        )
+    }
+}
+
 /** Text with emotes, badges and links in it. */
 @Composable
 fun rich(

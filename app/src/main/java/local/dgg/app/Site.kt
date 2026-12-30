@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -88,7 +89,9 @@ class Site(
             return
         }
         EventLog.add("Engine: ${WebViewCompat.getCurrentWebViewPackage(activity)?.versionName}")
-        make().loadUrl(Links.HOME)
+        val page = make()
+        preferPlatform()
+        page.loadUrl(Links.HOME)
     }
 
     /** Builds the page, with our scripts in it before anything of the site runs. */
@@ -117,6 +120,43 @@ class Site(
         WebViewCompat.addDocumentStartJavaScript(new, script("angelthump"), setOf("https://player.angelthump.com"))
         page = new
         return new
+    }
+
+    private var preference: ScriptHandler? = null
+
+    /** What the site calls the platform chosen in the settings. Null to leave it at the last one used. */
+    private val platform get() = when (activity.settings.platform) {
+        Settings.YOUTUBE -> "youtube"
+        Settings.KICK -> "kick"
+        else -> null
+    }
+
+    /**
+     * Has Destiny's stream open on the chosen platform from the next time the page starts. The site remembers the
+     * last one used, so that is set before it looks. Only once for each choice, so switching by hand lasts.
+     */
+    fun preferPlatform() {
+        preference?.remove()
+        preference = null
+        val page = page ?: return
+        val name = platform ?: return
+        val script = """
+            if (window === window.top && sessionStorage.getItem("dggPlatform") !== "$name") {
+              sessionStorage.setItem("dggPlatform", "$name");
+              localStorage.setItem("savedPlatform", "$name");
+            }"""
+        preference = WebViewCompat.addDocumentStartJavaScript(page, script, setOf("https://www.${Links.DOMAIN}"))
+    }
+
+    /** Goes to the chosen platform right away, if Destiny's stream is on and live there. */
+    fun switchToPreferred() {
+        val name = platform ?: return
+        if (port != null && activity.streams.current.isEmpty() && name in activity.streams.live) command("switch", name)
+    }
+
+    /** Destiny is offline, so his next stream is a new one: that opens on the chosen platform too. */
+    fun offline() {
+        platform?.let { if (port != null) command("prefer", it) }
     }
 
     private fun script(name: String) = activity.resources.assets.open("helper/$name.js").bufferedReader().use { it.readText() }
@@ -382,6 +422,7 @@ class Site(
         EventLog.add("Video page $what")
         val old = page
         page = null
+        preference = null
         leftFull()
         lost()
         old?.end()

@@ -312,7 +312,7 @@ fun UserCard(home: HomeActivity, card: Card) {
                     Text("  " + tag.note.ifEmpty { "Tagged, without a note" }, fontSize = 15.sp)
                 }
             }
-            text("bio")?.let { Text(it, Modifier.padding(top = 10.dp), fontSize = 15.sp) }
+            text("bio")?.let { RichText(home, it, Modifier.padding(top = 10.dp)) }
             details?.optJSONObject("watching")?.let { watching ->
                 val platform = watching.optString("platform")
                 val id = watching.optString("id")
