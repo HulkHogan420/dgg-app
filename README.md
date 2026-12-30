@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.16-5aaeff?style=flat-square" alt="Version 1.16">
+  <img src="https://img.shields.io/badge/version-1.17-5aaeff?style=flat-square" alt="Version 1.17">
   <img src="https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 11 or newer">
   <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Written in Kotlin with Jetpack Compose">
 </p>
