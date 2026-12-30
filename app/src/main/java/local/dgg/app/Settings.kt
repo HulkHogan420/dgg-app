@@ -189,6 +189,13 @@ class Settings(context: Context, private val changed: () -> Unit, private val ed
     var platform: Int
         get() = version.let { prefs.getInt("platform", LAST_USED) }
         set(value) = save { putInt("platform", value) }
+
+    /** What the site calls it. Null to leave it at the last one used. */
+    val platformName get() = when (platform) {
+        YOUTUBE -> "youtube"
+        KICK -> "kick"
+        else -> null
+    }
     var removed: Int
         get() = version.let { prefs.getInt("removed", FOLD) }
         set(value) = save { putInt("removed", value) }

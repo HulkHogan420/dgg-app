@@ -36,6 +36,10 @@ class Streams(private val wentLive: () -> Unit) {
     /** The platforms he is live on. */
     var live by mutableStateOf<List<String>>(emptyList())
         private set
+
+    /** His stream, wherever it is live. */
+    var own by mutableStateOf(Own())
+        private set
     var viewers by mutableStateOf(0)
         private set
     var startedAt by mutableStateOf(0L)
@@ -112,6 +116,7 @@ class Streams(private val wentLive: () -> Unit) {
         val on = all.filter { it.second.optBoolean("live") }
         val started = loaded && live.isEmpty() && on.isNotEmpty()
         live = on.map { it.first }
+        own = Own(on.mapNotNull { (name, about) -> text(about, "id")?.let { name to it } }.toMap())
         viewers = on.sumOf { it.second.optInt("viewers") }
         val best = (on.firstOrNull() ?: all.firstOrNull())?.second
         title = text(best, "status_text").orEmpty()

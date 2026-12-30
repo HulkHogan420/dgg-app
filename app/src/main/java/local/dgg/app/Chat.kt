@@ -289,9 +289,9 @@ class Chat(private val home: HomeActivity) {
     }
 
     /** What you are watching. The site knows it best, but not in the first moments. */
-    private val myStream get() = me?.watching ?: home.streams.current.removePrefix("#").lowercase().ifEmpty { "kick/destiny" }
+    private val myStream get() = home.streams.own.place(me?.watching ?: home.streams.current.removePrefix("#").lowercase().ifEmpty { "kick/destiny" })
 
-    fun watchesSame(person: Person?) = person != null && (isMe(person.nick) || person.watching == myStream ||
+    fun watchesSame(person: Person?) = person != null && (isMe(person.nick) || home.streams.own.place(person.watching) == myStream ||
         // Nothing is on, so those who watch nothing are in the same place.
         person.watching == null && me?.watching == null && home.streams.current.isEmpty())
 
@@ -446,6 +446,9 @@ class Chat(private val home: HomeActivity) {
             val row = rows[i] as? EventRow ?: continue
             rows[i] = row.copy(tokens = row.tokens.flatMap { if (it is Words) tokens(it.text, null) else listOf(it) })
         }
+        said.indices.forEach { i -> said[i] = said[i].let { it.copy(tokens = tokens(it.text, it.person)) } }
+        inbox.emotesChanged()
+        card?.let { card -> card.older = card.older?.map { Mention(it.nick, it.text, it.time, tokens(it.text, null)) } }
         pinned = pinned?.let { Pinned(it.id, it.nick, it.text, tokens(it.text, null)) }
         pinnedAway = pinnedAway?.let { Pinned(it.id, it.nick, it.text, tokens(it.text, null)) }
     }

@@ -232,19 +232,31 @@ class Assets(private val context: Context) {
     fun tierColor(tier: Int): Int? = tierFlairs[tier]?.let { name -> flairs.firstOrNull { it.name == name }?.color }
 
     fun load() = worker.execute {
+        // The lists from last time are there at once, so nothing has to wait for the connection.
+        if (shown == null) runCatching { read { File(context.filesDir, it).readBytes() } }
         val fresh = "?_=${System.currentTimeMillis()}"
         try {
-            val css = String(text("emotes.css", Links.EMOTES + ".css" + fresh))
-            val emotes = parseEmotes(JSONArray(String(text("emotes.json", Links.EMOTES + ".json" + fresh))), css)
-            val flairs = parseFlairs(JSONArray(String(text("flairs.json", Links.FLAIRS + ".json" + fresh))))
-            mainHandler.post {
-                this.emotes = emotes
-                this.flairs = flairs
-                EventLog.add("${emotes.size} emotes and ${flairs.size} badges loaded")
-            }
+            read { name -> text(name, (if (name == "flairs.json") Links.FLAIRS else Links.EMOTES) + "." + name.substringAfter('.') + fresh) }
         } catch (e: Exception) {
             EventLog.add("Emotes failed to load: ${e.message}")
             mainHandler.postDelayed(::load, 30_000)
+        }
+    }
+
+    /** The lists that are in use, as they came. Only for the worker. */
+    private var shown: List<String>? = null
+
+    /** Puts the lists to use that [get] gives for their names. If they are still the same there is nothing to do. */
+    private fun read(get: (String) -> ByteArray) {
+        val lists = listOf("emotes.css", "emotes.json", "flairs.json").map { String(get(it)) }
+        if (lists == shown) return
+        val emotes = parseEmotes(JSONArray(lists[1]), lists[0])
+        val flairs = parseFlairs(JSONArray(lists[2]))
+        shown = lists
+        mainHandler.post {
+            this.emotes = emotes
+            this.flairs = flairs
+            EventLog.add("${emotes.size} emotes and ${flairs.size} badges loaded")
         }
     }
 
@@ -252,7 +264,12 @@ class Assets(private val context: Context) {
     private fun text(name: String, url: String): ByteArray {
         val saved = File(context.filesDir, name)
         return try {
-            download(url).also(saved::writeBytes)
+            download(url).also {
+                // In one step, so that a list can't end up half written.
+                val part = File(context.filesDir, "$name.part")
+                part.writeBytes(it)
+                part.renameTo(saved)
+            }
         } catch (e: Exception) {
             if (saved.exists()) saved.readBytes() else throw e
         }

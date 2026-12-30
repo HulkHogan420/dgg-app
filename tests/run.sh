@@ -24,7 +24,7 @@ for part in "kotlin-script-runtime/$version" kotlin-reflect "kotlin-daemon-embed
 compiler+=:$std:$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm):$(jar org.jetbrains/annotations)
 
 "$java" -Xmx900m -cp "$compiler" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -nowarn -cp "$std" -d "$work" \
-  tests/stand-ins/*.kt tests/*.kt "$code"/{SiteCopy,Settings,SettingsSync,EmoteShape,Drafts,Whisper,Tv,Updates}.kt
+  tests/stand-ins/*.kt tests/*.kt "$code"/{SiteCopy,Settings,SettingsSync,EmoteShape,Drafts,Whisper,Tv,Updates,Own}.kt
 
 result=0
 echo "== Settings"
@@ -39,6 +39,9 @@ echo "== Playing on a PS5"
 
 echo "== New versions"
 "$java" -cp "$work:$std" local.dgg.app.UpdatesTestKt || result=1
+
+echo "== Destiny's stream and trying again"
+"$java" -cp "$work:$std" local.dgg.app.OwnTestKt || result=1
 
 echo "== Reconnecting"
 browser=$(command -v chromium || command -v chromium-browser || command -v google-chrome || true)

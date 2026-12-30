@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -66,17 +67,32 @@ open class PageWindow(private val popup: (url: String) -> Unit) : WebChromeClien
     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
         if (!isUserGesture) return false
         val catcher = WebView(view.context)
-        catcher.webViewClient = object : WebViewClient() {
+        val client = object : WebViewClient() {
             private var caught = false
+            private var gone = false
+
+            /** Some windows never load anything, so they are also closed after a while. */
+            val close = Runnable {
+                if (!gone) catcher.destroy()
+                gone = true
+            }
+
+            /** All pages share one engine. Without an answer here, Android would close the whole app along with it. */
+            override fun onRenderProcessGone(window: WebView, detail: RenderProcessGoneDetail): Boolean {
+                close.run()
+                return true
+            }
 
             override fun shouldOverrideUrlLoading(window: WebView, request: WebResourceRequest): Boolean {
                 if (caught) return true
                 caught = true
                 popup(request.url.toString())
-                mainHandler.post { window.destroy() }
+                mainHandler.post(close)
                 return true
             }
         }
+        catcher.webViewClient = client
+        mainHandler.postDelayed(client.close, 30_000)
         (result.obj as WebView.WebViewTransport).webView = catcher
         result.sendToTarget()
         return true

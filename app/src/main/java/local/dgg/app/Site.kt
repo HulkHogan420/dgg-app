@@ -10,6 +10,7 @@ import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
@@ -125,11 +126,7 @@ class Site(
     private var preference: ScriptHandler? = null
 
     /** What the site calls the platform chosen in the settings. Null to leave it at the last one used. */
-    private val platform get() = when (activity.settings.platform) {
-        Settings.YOUTUBE -> "youtube"
-        Settings.KICK -> "kick"
-        else -> null
-    }
+    private val platform get() = activity.settings.platformName
 
     /**
      * Has Destiny's stream open on the chosen platform from the next time the page starts. The site remembers the
@@ -213,6 +210,8 @@ class Site(
     fun reload() {
         val page = page ?: return reopen()
         lost()
+        failed = false
+        mainHandler.removeCallbacks(again)
         page.reload()
     }
 
@@ -276,6 +275,11 @@ class Site(
 
     fun shown() {
         page?.onResume()
+        if (failed) {
+            failures = 0
+            mainHandler.removeCallbacks(again)
+            again.run()
+        }
         if (listening) {
             listening = false
             ListenService.stop()
@@ -374,7 +378,24 @@ class Site(
         ListenService.update()
     }
 
-    private val again = Runnable { page?.reload() }
+    /** How often in a row the page didn't load, and whether that is so now. */
+    private var failures = 0
+    private var failed = false
+
+    private val again = Runnable {
+        failed = false
+        page?.reload()
+    }
+
+    /** Tries again after a while, and sooner if you come back to the app. */
+    private fun failed(why: String) {
+        failed = true
+        failures++
+        val wait = retryAfter(failures, app.onScreen)
+        EventLog.add("The site didn't load: $why. Trying again in ${wait / 1000} s")
+        mainHandler.removeCallbacks(again)
+        mainHandler.postDelayed(again, wait)
+    }
 
     private inner class Navigation : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -389,10 +410,17 @@ class Site(
         /** Without a connection there is no page, so nothing in it could try again. */
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame || view !== page) return
-            EventLog.add("The site didn't load: ${error.description}")
             lost()
-            mainHandler.removeCallbacks(again)
-            mainHandler.postDelayed(again, 10_000)
+            failed("${error.description}")
+        }
+
+        /** The site answered, but only that something is wrong there. Chat may still work, so that is left alone until then. */
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (request.isForMainFrame && view === page && response.statusCode >= 500) failed("error ${response.statusCode}")
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            if (view === page && !failed) failures = 0
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -436,6 +464,8 @@ class Site(
     fun reopen() {
         if (activity.isDestroyed || page != null || lastCrash == 0L) return
         val new = make()
+        failed = false
+        mainHandler.removeCallbacks(again)
         if (!app.onScreen && !listening) new.onPause()
         // Carry on with what was being watched.
         wanted = null

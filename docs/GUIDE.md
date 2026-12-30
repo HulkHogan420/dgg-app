@@ -30,7 +30,7 @@ starts, so new ones appear by themselves. These parts depend on how the site wor
 | Our part | If the site changes it |
 |---|---|
 | Chat message format | Unknown kinds of message are skipped; a big change needs an app update |
-| Emote and badge list addresses | The last saved lists are used |
+| Emote and badge list addresses | The last saved lists are used, as they are for a moment each time the app starts |
 | Live stream list address | Streams stays empty; chat still works |
 | How the site remembers YouTube or Kick | Destiny's stream opens where the site likes; switching by hand still works |
 | Video box on `/bigscreen` | The biggest player on the page is used instead |

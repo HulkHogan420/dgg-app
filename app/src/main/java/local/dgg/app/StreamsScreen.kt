@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,7 +87,11 @@ fun StreamsScreen(home: HomeActivity, watch: (String) -> Unit) {
         GridCells.Adaptive(300.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "destiny", span = whole) { DestinyCard(streams, { chosen = Watchable("", "Destiny", streams.title, null, "kick", url = "https://kick.com/destiny") }) { watch("") } }
+        item(key = "destiny", span = whole) { DestinyCard(streams, {
+            val hash = streams.own.hash(home.settings.platformName)
+            val platform = hash.removePrefix("#").substringBefore('/')
+            chosen = Watchable("", "Destiny", streams.title, null, platform, url = Streams.urlOf(Watchable(hash, "", "", null, platform)))
+        }) { watch("") } }
         streams.hosting?.let { section("Destiny is hosting", listOf(it)) }
         item(key = "open", span = whole) { OpenBox(home, watch) }
         section("Chat is watching", streams.watched)
@@ -295,6 +300,8 @@ private fun Thumbnail(url: String, modifier: Modifier) {
         while (true) {
             // One that couldn't be loaded is tried again sooner.
             delay(if (picture.drawable == null) 30_000L else 5 * 60 * 1000L + 1000)
+            // Waiting for the screen also means nothing is loaded while the app is out of sight.
+            withFrameMillis { }
             Images.get(context, url, keep = false)
         }
     }

@@ -281,6 +281,12 @@ class Inbox(private val home: HomeActivity) {
         mentions = (listOf(mention(nick, text, time)) + mentions.orEmpty()).take(100)
     }
 
+    /** What came before the emote list did gets its pictures now. */
+    fun emotesChanged() {
+        mentions = mentions?.map { mention(it.nick, it.text, it.time) }
+        open?.messages?.let { all -> all.indices.forEach { i -> all[i] = all[i].let { it.copy(tokens = chat.tokens(it.text, null)) } } }
+    }
+
     private fun mention(nick: String, text: String, time: Long) = Mention(nick, text, time, chat.tokens(text, null))
 
     companion object {
