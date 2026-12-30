@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -299,17 +300,20 @@ private fun Tabs(home: HomeActivity, shown: List<Int>, open: Int, choose: (Int) 
         }
     }
 
-/** On a phone on its side: icons only. Beside the video there is also a button that hides the whole panel. */
+/**
+ * When the screen is on its side: low, with icons only. Beside the video there is also a button that hides the whole panel.
+ * It reaches down to the edge behind Android's swipe line, but stays clear of Android's own buttons if the phone has those.
+ */
 @Composable
 private fun SmallTabs(home: HomeActivity, shown: List<Int>, open: Int, canHide: Boolean, choose: (Int) -> Unit) = Row(
-    Modifier.fillMaxWidth().background(Look.bar).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+    Modifier.fillMaxWidth().background(Look.bar).windowInsetsPadding(WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)),
 ) {
     shown.forEach { i ->
-        Box(Modifier.weight(1f).height(48.dp).clickable { choose(i) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).height(42.dp).clickable { choose(i) }, contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides if (open == i) Look.accent else Look.quiet) { TabIcon(home, i) }
         }
     }
-    if (canHide) Box(Modifier.weight(1f).height(48.dp).clickable { home.panelHidden = true }, contentAlignment = Alignment.Center) {
+    if (canHide) Box(Modifier.weight(1f).height(42.dp).clickable { home.panelHidden = true }, contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_hide), "Hide this side", Modifier.size(24.dp).scale(if (home.settings.chatLeft) -1f else 1f, 1f), tint = Look.quiet)
     }
 }
