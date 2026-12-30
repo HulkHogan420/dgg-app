@@ -17,7 +17,7 @@ If something fails, look in **You > App log**. What has been tested is in [the t
        ./build.sh install
 
 The first run downloads Gradle and, if needed, the Android SDK. It needs JDK 17+.
-Requires a 64-bit ARM phone on Android 11 or newer.
+Requires a phone with Android 11 or newer.
 
 Back up `~/.android/debug.keystore`. Updates must be signed with the same key, or you will have
 to uninstall first and lose your login and settings.
