@@ -4,18 +4,22 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONArray
 import org.json.JSONObject
-import org.mozilla.geckoview.AllowOrDeny
-import org.mozilla.geckoview.GeckoResult
-import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
-import org.mozilla.geckoview.GeckoView
-import org.mozilla.geckoview.MediaSession
-import org.mozilla.geckoview.SlowScriptResponse
-import org.mozilla.geckoview.WebExtension
 
 // The hidden page of the site that plays the video and brings chat, and how the rest of the app talks to it.
 
@@ -33,24 +37,34 @@ interface Link {
 
 /**
  * The site's page behind the native screens. It plays the video and carries chat and stream data,
- * using the login saved in the browser engine. The helper hides everything on it but the video.
+ * using the login saved in Android's browser engine. The helper hides everything on it but the video.
  */
 class Site(
     private val activity: HomeActivity,
     private val onEvent: (event: String, data: String) -> Unit,
 ) : Link {
     private val app = activity.application as App
-    val session = GeckoSession()
-    private var port: WebExtension.Port? = null
-    private var player: MediaSession? = null
+
+    /** The page, for the screen to show. Null until it starts and for a moment after a crash. */
+    var page by mutableStateOf<WebPage?>(null)
+        private set
+
+    /** The video when the player's own full screen button was pressed. It is then a view of its own. */
+    var fullView by mutableStateOf<View?>(null)
+        private set
+    private var leaveFull: (() -> Unit)? = null
+
+    /** The way to the helper in the page. */
+    private var port: JavaScriptReplyProxy? = null
+
+    /** The way to the frame that has the video, and that frame's name for itself. */
+    private var player: JavaScriptReplyProxy? = null
+    private var playerId = ""
     private var pausedByApp = false
 
     /** Something would be playing if the video wasn't hidden. */
     private var heldBack = false
     private var lastCrash = 0L
-
-    /** Shows the page. After a crash it must let go of the page and take it again, or it stays black. */
-    var view: GeckoView? = null
 
     /** Something to watch that was chosen before the page was ready. */
     private var wanted: String? = null
@@ -61,37 +75,63 @@ class Site(
     /** Only the sound plays on, with the screen off or behind other apps. */
     var listening = false
         private set
-    private val turns = Turns(activity, { player?.pause() }, { player?.play() })
+    private val headphones = Headphones(activity) { player?.postMessage("pause") }
     var fullscreen by mutableStateOf(false)
         private set
 
     fun start() {
-        session.navigationDelegate = Navigation()
-        session.contentDelegate = Content()
-        session.permissionDelegate = Permissions()
-        session.mediaSessionDelegate = Media()
-        session.promptDelegate = Prompts(activity, Files(activity))
-        session.open(app.runtime)
-        app.runtime.webExtensionController
-            .ensureBuiltIn("resource://android/assets/helper/", Extensions.HELPER_ID)
-            .accept(
-                { helper ->
-                    helper?.let { session.webExtensionController.setMessageDelegate(it, messages, "dgg") }
-                    session.loadUri(Links.HOME)
-                },
-                { error ->
-                    EventLog.add("Site helper FAILED: $error")
-                    onEvent("CLOSE", "")
-                },
-            )
+        val needed = listOf(WebViewFeature.DOCUMENT_START_SCRIPT, WebViewFeature.WEB_MESSAGE_LISTENER)
+        if (!needed.all(WebViewFeature::isFeatureSupported)) {
+            EventLog.add("Android System WebView is too old")
+            activity.toast("Your phone's browser engine (WebView) is too old. Update it, then open DGG again")
+            onEvent("CLOSE", "")
+            return
+        }
+        EventLog.add("Engine: ${WebViewCompat.getCurrentWebViewPackage(activity)?.versionName}")
+        make().loadUrl(Links.HOME)
     }
 
+    /** Builds the page, with our scripts in it before anything of the site runs. */
+    private fun make(): WebPage {
+        val new = WebPage(activity)
+        new.settings.mediaPlaybackRequiresUserGesture = false
+        // The phone's text size is for reading, not for the player's buttons.
+        new.settings.textZoom = 100
+        new.overScrollMode = View.OVER_SCROLL_NEVER
+        new.setOnLongClickListener { true }
+        // Chat has to go on in the background, so Android shouldn't close the page first.
+        new.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        new.webViewClient = Navigation()
+        new.webChromeClient = Window()
+        val site = setOf("https://${Links.DOMAIN}", "https://*.${Links.DOMAIN}")
+        val everywhere = setOf("*")
+        WebViewCompat.addWebMessageListener(new, "dggApp", site) { from, message, _, isMainFrame, reply ->
+            if (isMainFrame && from === page) message.data?.let { onMessage(JSONObject(it), reply) }
+        }
+        WebViewCompat.addWebMessageListener(new, "dggVideo", everywhere) { from, message, _, _, reply ->
+            if (from === page) message.data?.let { onVideo(JSONObject(it), reply) }
+        }
+        WebViewCompat.addDocumentStartJavaScript(new, script("helper"), site)
+        WebViewCompat.addDocumentStartJavaScript(new, script("video"), everywhere)
+        WebViewCompat.addDocumentStartJavaScript(new, script("kick"), setOf("https://player.kick.com"))
+        WebViewCompat.addDocumentStartJavaScript(new, script("angelthump"), setOf("https://player.angelthump.com"))
+        page = new
+        return new
+    }
+
+    private fun script(name: String) = activity.resources.assets.open("helper/$name.js").bufferedReader().use { it.readText() }
+
     fun close() {
-        app.nativeChat = false
-        turns.close()
+        mainHandler.removeCallbacks(silent)
+        mainHandler.removeCallbacks(again)
+        headphones.close()
         listening = false
         ListenService.stop()
-        session.close()
+        fullView = null
+        page?.end()
+        page = null
+        port = null
+        player = null
     }
 
     private val waiting = HashMap<Int, (Int, String?) -> Unit>()
@@ -102,7 +142,7 @@ class Site(
         val id = nextRequest++
         waiting[id] = done
         val request = JSONObject().put("id", id).put("path", path).put("post", post).put("body", body)
-        port.postMessage(JSONObject().put("cmd", "fetch").put("text", request.toString()))
+        port.postMessage(JSONObject().put("cmd", "fetch").put("text", request.toString()).toString())
         mainHandler.postDelayed({ waiting.remove(id)?.invoke(0, null) }, 20_000)
     }
 
@@ -124,16 +164,29 @@ class Site(
 
     fun reconnect() = command("reconnect", "")
 
+    /** Asks for the badges of those of [nicks] who are in chat. They arrive as a LOOKS event. */
+    fun askLooks(nicks: Collection<String>) = command("looks", JSONArray(nicks).toString())
+
     /** Asks for everyone in chat. They arrive as a USERS event. */
     fun askPeople() = command("people", "")
 
     fun reload() {
-        if (session.isOpen) session.reload() else reopen()
+        val page = page ?: return reopen()
+        lost()
+        page.reload()
+    }
+
+    /** The page is gone or starts over, so nothing can be asked of it for now. */
+    private fun lost() {
+        port = null
+        player = null
+        if (playing) playingChanged(false)
+        onEvent("CLOSE", "")
     }
 
     private fun command(name: String, text: String) {
         val port = port ?: return onEvent("ERR", """{"description":"notconnected"}""")
-        port.postMessage(JSONObject().put("cmd", name).put("text", text))
+        port.postMessage(JSONObject().put("cmd", name).put("text", text).toString())
     }
 
     fun togglePlay() {
@@ -141,14 +194,18 @@ class Site(
     }
 
     fun play() {
-        player?.play()
+        player?.postMessage("play")
+    }
+
+    /** Tells the player whether it is in the floating window, where there is no room for its buttons. */
+    fun tellFloating() {
+        player?.postMessage(if (activity.floating) "floating" else "back")
     }
 
     /** Pauses until you press play. */
     fun pause() {
         pausedByApp = false
-        turns.forget()
-        player?.pause()
+        player?.postMessage("pause")
     }
 
     /** Stops the video because it was hidden. */
@@ -164,33 +221,40 @@ class Site(
         heldBack = false
     }
 
-    fun exitFullscreen() = session.exitFullScreen()
+    fun exitFullscreen() {
+        val leave = leaveFull
+        leftFull()
+        leave?.invoke()
+    }
+
+    private fun leftFull() {
+        if (fullView == null) return
+        fullView = null
+        leaveFull = null
+        fullscreenChanged(false)
+    }
 
     fun shown() {
-        session.setActive(true)
+        page?.onResume()
         if (listening) {
             listening = false
-            session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
             ListenService.stop()
-            showPage()
         }
-        if (pausedByApp) player?.play()
+        if (pausedByApp) play()
         pausedByApp = false
     }
 
+    /** For when a screen of the app went away. If another took its place, such as subscribing, the video plays on. */
     fun hidden() {
-        // Another screen of the app, such as Website view, has its own sound.
-        if (playing && activity.listenOnLeave && !app.onScreen && ListenService.start(activity)) {
+        CookieManager.getInstance().flush()
+        if (app.onScreen || listening) return
+        if (playing && activity.listenOnLeave && ListenService.start(activity)) {
+            // The page just goes on, as nobody tells it that it isn't on screen.
             listening = true
-            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
-            // The view would hide the page along with itself, and a hidden page can't start playing again.
-            view?.releaseSession()
-            session.setActive(false)
-            session.setActive(true)
             return
         }
         if (playing) pauseForNow()
-        session.setActive(false)
+        page?.onPause()
     }
 
     /** Ends playing in the background. */
@@ -198,157 +262,143 @@ class Site(
         if (!listening) return
         listening = false
         pause()
-        session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
-        session.setActive(false)
+        page?.onPause()
         ListenService.stop()
-        showPage()
-    }
-
-    /** Gives the page back to the view. */
-    private fun showPage() {
-        val view = view ?: return
-        if (session.isOpen && view.session !== session) view.setSession(session)
     }
 
     private fun pauseForNow() {
         pausedByApp = true
-        player?.pause()
+        player?.postMessage("pause")
     }
 
-    private val messages = object : WebExtension.MessageDelegate {
-        override fun onMessage(nativeApp: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
-            val json = message as? JSONObject ?: return null
-            return when (json.optString("type")) {
-                "hello" -> GeckoResult.fromValue<Any>("""{"native":true}""")
-                else -> {
-                    EventLog.add(json.optString("text"))
-                    null
-                }
+    /** From the helper: something chat or the site said, a reply, or a line for the log. */
+    private fun onMessage(json: JSONObject, from: JavaScriptReplyProxy) {
+        if (json.has("type")) return EventLog.add(json.optString("text"))
+        port = from
+        wanted?.let { command("watch", it) }
+        wanted = null
+        val event = json.optString("event")
+        val data = json.optString("data")
+        when (event) {
+            "HELLO" -> {}
+            "REPLY" -> answer(data)
+            else -> onEvent(event, data)
+        }
+    }
+
+    /** From a frame with a video: whether it plays. While it does, this comes every few seconds. */
+    private fun onVideo(json: JSONObject, from: JavaScriptReplyProxy) {
+        val id = json.optString("id")
+        when (json.optString("state")) {
+            "playing" -> {
+                val new = !playing || id != playerId
+                player = from
+                playerId = id
+                mainHandler.removeCallbacks(silent)
+                mainHandler.postDelayed(silent, 12_000)
+                if (new) started()
+            }
+            // One that is only ready must not take the place of one that plays.
+            "paused" -> if (id == playerId || !playing) {
+                player = from
+                playerId = id
+                if (playing) playingChanged(false)
+            }
+            else -> if (id == playerId) {
+                player = null
+                if (playing) playingChanged(false)
             }
         }
+    }
 
-        override fun onConnect(newPort: WebExtension.Port) {
-            newPort.setDelegate(object : WebExtension.PortDelegate {
-                override fun onPortMessage(message: Any, from: WebExtension.Port) {
-                    val json = message as? JSONObject ?: return
-                    // The site's own chat frame also reports in before it is removed.
-                    if (!json.has("event")) return
-                    port = from
-                    wanted?.let { command("watch", it) }
-                    wanted = null
-                    if (json.optString("event") == "REPLY") return answer(json.optString("data"))
-                    onEvent(json.optString("event"), json.optString("data"))
-                }
+    /** The frame that played was taken away without a word, such as when another stream was chosen. */
+    private val silent = Runnable { if (playing) playingChanged(false) }
 
-                override fun onDisconnect(from: WebExtension.Port) {
-                    if (port !== from) return
-                    port = null
-                    onEvent("CLOSE", "")
-                }
-            })
+    private fun started() {
+        playingChanged(true)
+        if (activity.floating) tellFloating()
+        when {
+            // Streams start by themselves when the page loads.
+            activity.settings.videoHidden -> holdBack()
+            !app.onScreen && !listening -> pauseForNow()
         }
     }
 
-    private inner class Navigation : GeckoSession.NavigationDelegate {
-        override fun onLoadRequest(
-            session: GeckoSession,
-            request: GeckoSession.NavigationDelegate.LoadRequest,
-        ): GeckoResult<AllowOrDeny>? {
-            if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) return GeckoResult.allow()
-            if (Links.kindOf(request.uri) == Links.Kind.SITE) return GeckoResult.allow()
-            activity.openLink(request.uri)
-            return GeckoResult.deny()
+    private fun playingChanged(on: Boolean) {
+        playing = on
+        if (on) headphones.watch() else {
+            mainHandler.removeCallbacks(silent)
+            headphones.close()
+        }
+        activity.onPlayingChanged()
+        ListenService.update()
+    }
+
+    private val again = Runnable { page?.reload() }
+
+    private inner class Navigation : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url.toString()
+            // Players may load what they like in their own frames, but not open other apps.
+            if (!request.isForMainFrame) return request.url.scheme?.lowercase() !in setOf("https", "about", "blob", "data")
+            if (Links.kindOf(url) == Links.Kind.SITE) return false
+            activity.openLink(url)
+            return true
         }
 
-        override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-            activity.openLink(uri)
-            return null
+        /** Without a connection there is no page, so nothing in it could try again. */
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame || view !== page) return
+            EventLog.add("The site didn't load: ${error.description}")
+            lost()
+            mainHandler.removeCallbacks(again)
+            mainHandler.postDelayed(again, 10_000)
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view === page) recover(if (detail.didCrash()) "crashed" else "was closed by Android to free memory")
+            return true
         }
     }
 
-    private inner class Content : GeckoSession.ContentDelegate {
-        override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
-            fullscreen = fullScreen
-            activity.showFullscreen(fullScreen)
+    private inner class Window : PageWindow(activity::openLink) {
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (fullView != null) return callback.onCustomViewHidden()
+            leaveFull = callback::onCustomViewHidden
+            view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            fullView = view
+            fullscreenChanged(true)
         }
 
-        override fun onSlowScript(geckoSession: GeckoSession, scriptFileName: String): GeckoResult<SlowScriptResponse>? =
-            GeckoResult.fromValue(SlowScriptResponse.STOP)
+        override fun onHideCustomView() = leftFull()
+    }
 
-        override fun onCrash(session: GeckoSession) = recover("crashed")
-
-        override fun onKill(session: GeckoSession) = recover("was closed by Android to free memory")
+    private fun fullscreenChanged(on: Boolean) {
+        fullscreen = on
+        activity.showFullscreen(on)
     }
 
     private fun recover(what: String) {
         EventLog.add("Video page $what")
-        playing = false
-        turns.stopped()
-        ListenService.update()
-        player = null
-        port = null
-        if (fullscreen) {
-            fullscreen = false
-            activity.showFullscreen(false)
-        }
-        onEvent("CLOSE", "")
+        val old = page
+        page = null
+        leftFull()
+        lost()
+        old?.end()
         val now = SystemClock.elapsedRealtime()
         // Wait longer if it keeps happening, so it can't spin.
         mainHandler.postDelayed(::reopen, if (now - lastCrash < 30_000) 20_000 else 500)
         lastCrash = now
     }
 
-    /** Starts the page again if it isn't running. */
+    /** Starts the page again if it crashed. */
     fun reopen() {
-        if (activity.isDestroyed || session.isOpen) return
-        view?.releaseSession()
-        session.open(app.runtime)
-        session.setActive(app.onScreen || listening)
-        if (!listening) view?.setSession(session)
+        if (activity.isDestroyed || page != null || lastCrash == 0L) return
+        val new = make()
+        if (!app.onScreen && !listening) new.onPause()
         // Carry on with what was being watched.
         wanted = null
-        session.loadUri(Links.HOME + activity.streams.current)
-    }
-
-    private inner class Permissions : GeckoSession.PermissionDelegate {
-        override fun onContentPermissionRequest(session: GeckoSession, perm: ContentPermission): GeckoResult<Int>? {
-            val allow = when (perm.permission) {
-                GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
-                GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,
-                GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> true
-                else -> false
-            }
-            return GeckoResult.fromValue(if (allow) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_DENY)
-        }
-    }
-
-    private inner class Media : MediaSession.Delegate {
-        override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
-            player = mediaSession
-            playingChanged(true)
-            when {
-                // Streams start by themselves when the page loads.
-                activity.settings.videoHidden -> holdBack()
-                !activity.visible && !listening -> pauseForNow()
-                // Refused, such as during a call. On screen it was your own choice.
-                !turns.started() && !activity.visible -> pauseForNow()
-            }
-        }
-
-        override fun onPause(session: GeckoSession, mediaSession: MediaSession) = playingChanged(false)
-        override fun onStop(session: GeckoSession, mediaSession: MediaSession) = playingChanged(false)
-
-        override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
-            player = null
-            playingChanged(false)
-        }
-    }
-
-    private fun playingChanged(on: Boolean) {
-        playing = on
-        if (!on) turns.stopped()
-        activity.onPlayingChanged()
-        ListenService.update()
+        new.loadUrl(Links.HOME + activity.streams.current)
     }
 }
 

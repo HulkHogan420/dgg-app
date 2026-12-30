@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -17,85 +15,31 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 
-// Getting along with the sound of other apps, and keeping the sound on when the app isn't on screen.
+// Unplugged headphones, and keeping the sound on when the app isn't on screen.
 
-/** Takes turns with the sound of other apps, and pauses for calls or when headphones are unplugged. */
-class Turns(private val context: Context, private val pause: () -> Unit, private val play: () -> Unit) {
-    private val audio by lazy { context.getSystemService(AudioManager::class.java) }
-    private var playing = false
-
-    /** It is our turn. */
-    private var held = false
-
-    /** Paused for something short, such as a call. Carries on afterwards. */
-    private var waiting = false
-
-    private val request by lazy {
-        val kind = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
-        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(kind).setOnAudioFocusChangeListener(::changed, mainHandler).build()
-    }
+/** Pauses when headphones are unplugged. Calls and the sound of other apps are looked after by the browser engine. */
+class Headphones(private val context: Context, private val pause: () -> Unit) {
+    private var watching = false
 
     private val unplugged = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             EventLog.add("Headphones gone, so paused")
-            waiting = false
             pause()
         }
     }
 
-    /** False if Android says no, such as during a call. */
-    fun started(): Boolean {
-        waiting = false
-        if (!playing) {
-            playing = true
-            val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-            if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(unplugged, filter, Context.RECEIVER_NOT_EXPORTED)
-            else context.registerReceiver(unplugged, filter)
-        }
-        if (!held) held = audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        return held
-    }
-
-    fun stopped() {
-        if (playing) context.unregisterReceiver(unplugged)
-        playing = false
-    }
-
-    /** Don't carry on by itself any more. */
-    fun forget() {
-        waiting = false
+    /** While something plays. */
+    fun watch() {
+        if (watching) return
+        watching = true
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(unplugged, filter, Context.RECEIVER_NOT_EXPORTED)
+        else context.registerReceiver(unplugged, filter)
     }
 
     fun close() {
-        stopped()
-        forget()
-        if (held) audio.abandonAudioFocusRequest(request)
-        held = false
-    }
-
-    private fun changed(change: Int) {
-        when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                held = true
-                if (waiting) play()
-                waiting = false
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (playing) {
-                EventLog.add("Paused for another sound")
-                waiting = true
-                pause()
-            }
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                held = false
-                waiting = false
-                if (playing) {
-                    EventLog.add("Another app started playing, so paused")
-                    pause()
-                }
-            }
-            // For short sounds Android turns us down by itself.
-        }
+        if (watching) context.unregisterReceiver(unplugged)
+        watching = false
     }
 }
 

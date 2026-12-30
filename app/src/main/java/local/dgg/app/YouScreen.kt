@@ -108,8 +108,8 @@ private fun OnePage(home: HomeActivity, page: Page) {
 private fun Main(home: HomeActivity) {
     val me = home.chat.me
     var showLog by remember { mutableStateOf(false) }
-    var float by remember(home.returns) { mutableStateOf(home.floatOnLeave) }
-    var listen by remember(home.returns) { mutableStateOf(home.listenOnLeave) }
+    var float by remember { mutableStateOf(home.floatOnLeave) }
+    var listen by remember { mutableStateOf(home.listenOnLeave) }
     var sleeping by remember { mutableStateOf(false) }
     if (sleeping) SleepDialog(home) { sleeping = false }
 
@@ -150,7 +150,6 @@ private fun Main(home: HomeActivity) {
     }
     Group {
         home.updates.newer?.let { Item("DGG $it is out", "Opens the download page", Look.gold) { home.openLink(Links.DOWNLOAD) } }
-        Item("Website view", "The full site, with your scripts") { home.openWebsite() }
         Item("Reload video and chat") { home.site.reload() }
         Item("App log") { showLog = true }
     }
@@ -233,7 +232,7 @@ private fun Profile(home: HomeActivity) {
         AlertDialog(
             onDismissRequest = { leaving = false },
             title = { Text("Log out?") },
-            text = { Text("You'll be logged out in the app and in Website view on this phone.") },
+            text = { Text("You'll be logged out in the app on this phone.") },
             confirmButton = {
                 TextButton({
                     leaving = false

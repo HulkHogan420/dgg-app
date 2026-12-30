@@ -14,8 +14,16 @@ android {
         versionCode = 19
         versionName = "1.14"
     }
-    // Test builds can be looked into from a computer. The normal app can't.
-    buildTypes { getByName("debug") { isDebuggable = project.hasProperty("demo") } }
+    buildTypes {
+        getByName("debug") {
+            // Test builds can be looked into from a computer. The normal app can't.
+            isDebuggable = project.hasProperty("demo")
+            // Leaves out everything that is never used.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -37,6 +45,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
 
-    // Browser engine, 64-bit ARM only. Update this regularly for security fixes.
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:162.0.20261218144139")
+    // For talking to pages in Android's own browser engine.
+    implementation("androidx.webkit:webkit:1.18.0")
 }

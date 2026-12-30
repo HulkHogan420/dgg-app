@@ -78,7 +78,8 @@ Turn on alerts in **You > Alerts**.
 ## Good to know
 
 - Whisper and mention alerts need the app running in the background. Swiping it away stops them until you open it again.
-- There are no moderator tools. Use **You > Website view** for those.
+- There are no moderator tools. Use destiny.gg in a browser for those.
+- Logging in with Google may not work, as Google refuses it inside apps.
 - Chat settings, starred emotes, ignored people and notes are the same as on the website. A few settings, such as text size, are only for the phone.
 
 See [all known limits](docs/GUIDE.md#known-limits).
@@ -87,7 +88,7 @@ See [all known limits](docs/GUIDE.md#known-limits).
 
 | Page | What it covers |
 |---|---|
-| [Full guide](docs/GUIDE.md) | Building, userscripts, limits and where things are in the code |
+| [Full guide](docs/GUIDE.md) | Building, limits and where things are in the code |
 | [Test checklist](docs/TESTING.md) | What has been tested, and what hasn't |
 
 <sub>A personal fan project, not made by or connected to destiny.gg, Kick, YouTube or Twitch.</sub>

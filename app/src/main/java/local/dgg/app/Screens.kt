@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import org.mozilla.geckoview.GeckoView
 
 // The frame around everything: colours, the tabs, and where the video and chat go on a phone, on its side and on a tablet.
 
@@ -159,20 +159,12 @@ fun HomeScreen(home: HomeActivity) {
         val videoStart = if (left && !alone) panelWidth else 0.dp
 
         if (wide && !roomy) Box(Modifier.offset(x = videoStart).size(videoWidth, maxHeight).background(Color.Black))
-        AndroidView(
-            factory = { context ->
-                GeckoView(context).apply {
-                    coverUntilFirstPaint(android.graphics.Color.BLACK)
-                    setSession(home.site.session)
-                    home.site.view = this
-                }
-            },
-            modifier = Modifier.offset(videoStart, videoTop).size(videoWidth, videoHeight),
-            onRelease = {
-                if (home.site.view === it) home.site.view = null
-                it.releaseSession()
-            },
-        )
+        // After a crash there is a new page, and it needs a new place.
+        home.site.page?.let { page ->
+            key(page) { AndroidView({ page }, Modifier.offset(videoStart, videoTop).size(videoWidth, videoHeight)) }
+        }
+        // The player's own full screen is a view of its own, over everything.
+        home.site.fullView?.let { full -> key(full) { AndroidView({ full }, Modifier.fillMaxSize().background(Color.Black)) } }
         if (alone && !home.floating) home.popup?.let { PopUpCard(home, it, Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd)) }
         if (videoOnly) return@BoxWithConstraints
         // Not while it plays: the player has its own buttons there.

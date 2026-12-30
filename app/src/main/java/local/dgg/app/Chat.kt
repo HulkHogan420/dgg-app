@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
@@ -124,7 +125,6 @@ class Chat(private val home: HomeActivity) {
                 "CLOSE" -> {
                     if (connected) notice("Lost the connection. Reconnecting…")
                     connected = false
-                    app.nativeChat = false
                 }
                 "ME" -> {
                     known = true
@@ -138,6 +138,7 @@ class Chat(private val home: HomeActivity) {
                 }
                 "UPDATEUSER" -> JSONObject(data).let { if (it.optString("nick") == me?.nick) me = person(it) }
                 "NAMES" -> names(JSONObject(data))
+                "LOOKS" -> Inbox.objectsIn(JSONArray(data)).forEach { looks[it.optString("nick").lowercase()] = strings(it, "features") }
                 "USERS" -> if (present != null) {
                     present = Inbox.objectsIn(JSONArray(data)).map { Present(it.optString("nick"), strings(it, "features"), watching(it)) }
                 }
@@ -262,8 +263,8 @@ class Chat(private val home: HomeActivity) {
     private fun by(nick: String) = if (nick.isEmpty() || nick.equals("System", true)) "" else " by $nick"
     private fun isMe(nick: String) = me?.nick.equals(nick, ignoreCase = true)
 
-    /** Website view shows chat too, so while you look at that there is nothing to tell. */
-    private val alertsWanted get() = !inHistory && (!home.visible || home.floating) && (!app.website || app.floating)
+    /** While you look at chat there is nothing to tell. */
+    private val alertsWanted get() = !inHistory && (!home.visible || home.floating)
 
     private fun person(json: JSONObject): Person {
         val nick = json.optString("nick")
@@ -273,6 +274,7 @@ class Chat(private val home: HomeActivity) {
             json.optJSONObject("subscription")?.optInt("tier") ?: 0, json.optBoolean("patreonMember"), json.optLong("id"), watching(json),
         )
         seenPeople[nick.lowercase()] = person
+        looks[nick.lowercase()]?.let { if (it != person.features) looks[nick.lowercase()] = person.features }
         return person
     }
 
@@ -295,13 +297,28 @@ class Chat(private val home: HomeActivity) {
 
     fun personNamed(nick: String): Person? = seenPeople[nick.lowercase()]
 
+    /**
+     * Badges of people whose names are shown outside chat, by lower case name. Empty until they are known. Names on
+     * screen follow this, so they get their colour as soon as someone says something.
+     */
+    private val looks = mutableStateMapOf<String, List<String>>()
+
+    /** The badges that decide how a name looks. Empty if this person isn't around. */
+    fun featuresOf(nick: String) = looks[nick.lowercase()]?.ifEmpty { null } ?: personNamed(nick)?.features.orEmpty()
+
+    /** Finds out how these names look, for messages that didn't come from chat itself. */
+    fun learnLooks(nicks: List<String>) {
+        val unknown = nicks.distinct().filter { personNamed(it) == null }
+        unknown.forEach { looks.putIfAbsent(it.lowercase(), emptyList()) }
+        if (connected && unknown.isNotEmpty()) home.site.askLooks(unknown)
+    }
+
     private fun names(json: JSONObject) {
         val list = json.getJSONArray("nicks")
         nicks.clear()
         for (i in 0 until list.length()) list.getString(i).let { nicks[it.lowercase()] = it }
         people = list.length()
         connected = true
-        app.nativeChat = true
         notice("Connected as ${me?.nick ?: "Guest"}. ${String.format(Locale.US, "%,d", people)} people in chat.")
     }
 
@@ -857,11 +874,10 @@ class Chat(private val home: HomeActivity) {
                 notice("Removed your note on $who.")
             }
             "help" -> notice(
-                "/w name message, /r, /me, /ignore name, /unignore name, /stalk name, /mentions, /find word, /tag name note, /untag name, /showpoll, /baninfo. " +
-                    "Other commands work in You > Website view.",
+                "/w name message, /r, /me, /ignore name, /unignore name, /stalk name, /mentions, /find word, /tag name note, /untag name, /showpoll, /baninfo.",
             )
             else -> {
-                problem("/$name isn't in the app. You can use it in You > Website view.")
+                problem("/$name isn't in the app. You can use it on destiny.gg in a browser.")
                 return false
             }
         }

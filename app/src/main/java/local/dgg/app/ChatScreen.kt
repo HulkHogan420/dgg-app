@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -164,51 +165,89 @@ private fun TitleHandle(open: () -> Unit) = Box(
     contentAlignment = Alignment.Center,
 ) { Box(Modifier.size(36.dp, 4.dp).background(Look.quiet.copy(alpha = 0.6f), RoundedCornerShape(2.dp))) }
 
-/** The bar with the stream's title, how many are in chat, and buttons for people, search and the sleep timer. */
+/**
+ * The bar with the stream's title, how many are in chat, and the buttons. Where the buttons leave too little room
+ * beside them, such as next to the video, the title and the number get a line of their own above.
+ */
 @Composable
-private fun NowPlaying(home: HomeActivity, sleep: () -> Unit) {
+private fun NowPlaying(home: HomeActivity, sleep: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().background(Look.bar)) {
     val streams = home.streams
-    Row(
-        Modifier.fillMaxWidth().background(Look.bar).padding(start = 14.dp, end = 4.dp).heightIn(min = 52.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            val own = streams.current.isEmpty()
-            Text(
-                streams.nowPlaying,
-                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (own && streams.live.isNotEmpty()) LiveBadge()
-                val people = if (home.chat.people > 0) "%,d in chat".format(home.chat.people) else "Connecting…"
-                val state = if (own && streams.loaded && streams.live.isEmpty()) "Offline · " else ""
-                Text(state + people, Modifier.clickable(enabled = home.chat.connected, onClickLabel = "Show who is in chat", onClick = home.chat::showPeople), color = Look.quiet, fontSize = 12.sp)
+    val last = streams.current.isNotEmpty() || streams.live.size > 1
+    val buttons = 4 + (if (home.chat.pinnedAway != null) 1 else 0) + (if (last) 1 else 0)
+    // "LIVE" and the number beside it need this much, and more if the phone's text is bigger.
+    val beside = maxWidth - 18.dp - 48.dp * buttons >= 130.dp * LocalDensity.current.fontScale
+    if (beside) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                StreamTitle(home)
+                InChat(home)
             }
+            TitleButtons(home, sleep)
         }
-        if (home.chat.pinnedAway != null) IconButton(onClick = home.chat::showPin) {
-            Icon(painterResource(R.drawable.ic_pin), "Show the pinned message again", Modifier.size(20.dp), tint = Look.quiet)
-        }
-        IconButton(onClick = home.chat::showPeople, enabled = home.chat.connected) {
-            Icon(painterResource(R.drawable.ic_people), "Who is in chat", Modifier.size(20.dp), tint = Look.quiet)
-        }
-        IconButton(onClick = { home.chat.sameStream = !home.chat.sameStream }) {
-            Icon(painterResource(R.drawable.ic_eye), "Highlight people watching the same stream", Modifier.size(20.dp), tint = if (home.chat.sameStream) Look.accent else Look.quiet)
-        }
-        IconButton(onClick = { home.chat.search = "" }) { Icon(painterResource(R.drawable.ic_search), "Search chat", tint = Look.quiet) }
-        // There is nothing to stop while the video is hidden, so its button takes that place.
-        if (home.settings.videoHidden) IconButton(onClick = { home.showVideo() }) {
-            Icon(painterResource(R.drawable.ic_tv), "Show the video", Modifier.size(20.dp), tint = Look.accent)
-        } else IconButton(onClick = sleep) {
-            Icon(painterResource(R.drawable.ic_moon), "Sleep timer", Modifier.size(20.dp), tint = if (home.sleepAt > 0) Look.accent else Look.quiet)
-        }
-        if (streams.current.isNotEmpty()) {
-            IconButton(onClick = { home.watch("") }) {
-                Icon(painterResource(R.drawable.ic_close), "Back to Destiny's stream", tint = Look.quiet)
+    } else {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StreamTitle(home, Modifier.weight(1f))
+                InChat(home)
             }
-        } else if (streams.live.size > 1) {
-            IconButton(onClick = home.site::changePlatform) {
-                Icon(painterResource(R.drawable.ic_refresh), "Switch platform", tint = Look.quiet)
-            }
+            Row(
+                Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly,
+            ) { TitleButtons(home, sleep) }
+        }
+    }
+}
+
+@Composable
+private fun StreamTitle(home: HomeActivity, place: Modifier = Modifier) = Text(
+    home.streams.nowPlaying, place,
+    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+)
+
+/** Whether Destiny is live, and how many are in chat. Tapping the number shows who. */
+@Composable
+private fun InChat(home: HomeActivity) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val streams = home.streams
+    val own = streams.current.isEmpty()
+    if (own && streams.live.isNotEmpty()) LiveBadge()
+    val people = if (home.chat.people > 0) "%,d in chat".format(home.chat.people) else "Connecting…"
+    val state = if (own && streams.loaded && streams.live.isEmpty()) "Offline · " else ""
+    Text(
+        state + people, Modifier.clickable(enabled = home.chat.connected, onClickLabel = "Show who is in chat", onClick = home.chat::showPeople),
+        color = Look.quiet, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** For the pinned message, people, those who watch the same, search, the sleep timer and another stream. */
+@Composable
+private fun TitleButtons(home: HomeActivity, sleep: () -> Unit) {
+    val streams = home.streams
+    if (home.chat.pinnedAway != null) IconButton(onClick = home.chat::showPin) {
+        Icon(painterResource(R.drawable.ic_pin), "Show the pinned message again", Modifier.size(20.dp), tint = Look.quiet)
+    }
+    IconButton(onClick = home.chat::showPeople, enabled = home.chat.connected) {
+        Icon(painterResource(R.drawable.ic_people), "Who is in chat", Modifier.size(20.dp), tint = Look.quiet)
+    }
+    IconButton(onClick = { home.chat.sameStream = !home.chat.sameStream }) {
+        Icon(painterResource(R.drawable.ic_eye), "Highlight people watching the same stream", Modifier.size(20.dp), tint = if (home.chat.sameStream) Look.accent else Look.quiet)
+    }
+    IconButton(onClick = { home.chat.search = "" }) { Icon(painterResource(R.drawable.ic_search), "Search chat", tint = Look.quiet) }
+    // There is nothing to stop while the video is hidden, so its button takes that place.
+    if (home.settings.videoHidden) IconButton(onClick = { home.showVideo() }) {
+        Icon(painterResource(R.drawable.ic_tv), "Show the video", Modifier.size(20.dp), tint = Look.accent)
+    } else IconButton(onClick = sleep) {
+        Icon(painterResource(R.drawable.ic_moon), "Sleep timer", Modifier.size(20.dp), tint = if (home.sleepAt > 0) Look.accent else Look.quiet)
+    }
+    if (streams.current.isNotEmpty()) {
+        IconButton(onClick = { home.watch("") }) {
+            Icon(painterResource(R.drawable.ic_close), "Back to Destiny's stream", tint = Look.quiet)
+        }
+    } else if (streams.live.size > 1) {
+        IconButton(onClick = home.site::changePlatform) {
+            Icon(painterResource(R.drawable.ic_refresh), "Switch platform", tint = Look.quiet)
         }
     }
 }
@@ -483,7 +522,8 @@ fun rich(
     val animate = !settings.stillEmotes
     val always = settings.alwaysMoving
     val broken = Images.broken.size
-    return remember(tokens, name, message?.key, faded, emotes, flairs, showTime, hideBadges, fullLinks, censor, animate, always, broken) {
+    val features = message?.person?.features ?: name?.let(home.chat::featuresOf).orEmpty()
+    return remember(tokens, name, features, message?.key, faded, emotes, flairs, showTime, hideBadges, fullLinks, censor, animate, always, broken) {
         val pictures = HashMap<String, InlineTextContent>()
         fun picture(id: String, width: Float, height: Float, content: @Composable () -> Unit) {
             pictures[id] = InlineTextContent(
@@ -491,10 +531,17 @@ fun rich(
             ) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() } }
         }
         val text = buildAnnotatedString {
+            /** A name in the same colour everywhere. */
+            fun appendName(nick: String) {
+                val look = flairs.filter { it.name in features }.nameLook()
+                withLink(link(if (look?.rainbow == true) Color.Unspecified else look.color, bold = true) { home.chat.openCard(nick) }) {
+                    if (look?.rainbow == true) append(rainbow(nick)) else append(nick)
+                }
+            }
             val person = message?.person
             if (person != null) {
                 if (showTime) withStyle(SpanStyle(color = Look.quiet, fontSize = 12.sp)) { append(clock(message.time) + " ") }
-                val mine = flairs.filter { it.name in person.features }
+                val mine = flairs.filter { it.name in features }
                 if (!hideBadges) mine.filter { !it.hidden }.forEach { flair ->
                     val id = "flair ${flair.name}"
                     picture(id, flair.width.toFloat() + 2, flair.height.toFloat()) {
@@ -505,13 +552,10 @@ fun rich(
                     appendInlineContent(id, flair.label)
                     append(' ')
                 }
-                val look = mine.nameLook()
-                withLink(link(if (look?.rainbow == true) Color.Unspecified else look.color, bold = true) { home.chat.openCard(person.nick) }) {
-                    if (look?.rainbow == true) append(rainbow(person.nick)) else append(person.nick)
-                }
+                appendName(person.nick)
                 append(if (message.action) " " else "  ")
             } else if (name != null) {
-                withLink(link(Look.accent, bold = true) { home.chat.openCard(name) }) { append(name) }
+                appendName(name)
                 append("  ")
             }
             val body = when {

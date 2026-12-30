@@ -14,13 +14,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
-import android.net.Uri
 import android.os.Build
-import org.mozilla.geckoview.WebNotification
-import org.mozilla.geckoview.WebNotificationDelegate
 
-/** Android notifications: channels, on/off settings, and alerts passed on from the site. */
-class Alerts(private val context: Context) : WebNotificationDelegate {
+/** Android notifications: channels, their on/off settings, and showing them. */
+class Alerts(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -48,13 +45,14 @@ class Alerts(private val context: Context) : WebNotificationDelegate {
     private val talks = HashMap<String, List<MessagingStyle.Message>>()
 
     init {
+        // For userscripts, which the app had up to 1.14.
+        manager.deleteNotificationChannel("scripts")
         val high = NotificationManager.IMPORTANCE_HIGH
         manager.createNotificationChannels(
             listOf(
                 NotificationChannel(LIVE, "Stream goes live", high),
                 NotificationChannel(WHISPERS, "Whispers", high),
                 NotificationChannel(MENTIONS, "Mentions and highlights", high),
-                NotificationChannel(SCRIPTS, "Userscripts", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(PLAYING, "Playing in the background", NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CONNECTION, "Chat connection", NotificationManager.IMPORTANCE_MIN),
             ),
@@ -119,27 +117,6 @@ class Alerts(private val context: Context) : WebNotificationDelegate {
     fun showMention(title: String, text: String) = post("mention", MENTIONS, title, text, openApp(mentions = true))
 
     fun showTest() = post("test", LIVE, "Test alert", "Alerts from this app will look like this.")
-
-    // The chat page decides when to alert. It does so only while the app is
-    // off screen or, thanks to the helper, while the video floats.
-    override fun onShowNotification(notification: WebNotification) {
-        // Use origin, not source: Gecko may give source as a bare host name. Extras follow a "^".
-        val origin = Uri.parse(notification.origin.substringBefore('^'))
-        val title = notification.title.orEmpty()
-        val channel = when {
-            notification.source == null || origin.scheme == "moz-extension" -> SCRIPTS // Violentmonkey, or a script using GM_notification
-            !Links.isSite(origin.host) -> return
-            (context.applicationContext as App).nativeChat -> return
-            title.contains("whispered") -> if (whispersOn) WHISPERS else return
-            else -> if (mentionsOn) MENTIONS else return
-        }
-        post(notification.tag, channel, title, notification.text.orEmpty())
-        // The engine may call this from any thread, but show() only works on the main one.
-        mainHandler.post { notification.show() }
-    }
-
-    // onCloseNotification is ignored on purpose. The site closes its alerts after 8 seconds,
-    // which would remove them from the phone before you see them.
 
     private fun post(
         tag: String, channel: String, title: String, text: String, tap: PendingIntent = openApp(),
@@ -214,7 +191,6 @@ class Alerts(private val context: Context) : WebNotificationDelegate {
         private const val LIVE = "live"
         private const val WHISPERS = "whispers"
         private const val MENTIONS = "mentions"
-        private const val SCRIPTS = "scripts"
         private const val PLAYING = "playing"
         private const val CONNECTION = "connection"
     }

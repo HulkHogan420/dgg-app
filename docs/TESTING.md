@@ -9,6 +9,10 @@ chat settings to a made-up site, emote sizes, writing at the cursor, whispers th
 
 Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 
+On 2026-12-29 the app moved to the phone's own browser engine. Checked again since then, on the same phone: logging in, streams,
+full screen, the floating video, sound with the screen off, pausing for Spotify, and playing on behind Subscribe and Donate.
+The other results are from before.
+
 | Test | Pass when | Result |
 |---|---|---|
 | Open the app | Chat connects by itself, still logged in | Pass, about 8 seconds from fully closed |
@@ -24,7 +28,7 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | Tablet, upright and sideways | Streams in columns; sideways, the stream list sits under the video | Pass in an imitated tablet size on the phone; no real tablet tried |
 | Turn the phone during a video | It keeps playing | Pass |
 | Animations | Smooth when changing tabs and pages | Half of frames took 7 ms or less, 10% were late |
-| Android closes the video page | The same stream comes back, with the app open, away or floating, and in Website view | Pass, by closing it on purpose |
+| Android closes the video page | The same stream comes back, with the app open, away or floating | Pass, by closing it on purpose |
 | People in chat | The number follows people joining and leaving | Pass, same as the site's own number |
 | Site settings can't be loaded | The last known ones stay in use | Pass with made-up settings |
 | Refused message, vote or reply | Only the refused text comes back; a failed reply while floating gives an alert | Pass with made-up errors |
@@ -61,14 +65,12 @@ Checked on a Pixel 8 Pro, Android 17, on 2026-12-24.
 | Destiny live and hosting cards | Platforms, time, viewers | Pass with made-up data |
 | Chat settings | Each changes chat at once, and Undo works | Pass for size, time, badges, NSFW, bad words, links; others untested |
 | Profile | Shows your details | Pass |
-| Log out from Profile | Logged out in the app and in Website view | |
+| Log out from Profile | Logged out in the app | |
 | Reply from a whisper alert | It is sent | The sending part passes with made-up data; not tried from a real alert |
 | Add an event to your calendar | Calendar opens with it filled in | |
 | Whispers tab | List, conversation, send, refused message | Pass with made-up whispers |
 | `/w /r /me /ignore /unignore` | Do what they do on the site | Pass with a made-up connection |
 | `/stalk /mentions /showpoll /baninfo /help` | Do what they do on the site | |
-| Website view | Opens with chat logged in | Pass |
-| Scripts in Website view | `test-scripts/1-frame-test.user.js` labels PAGE and CHAT; `2-broken.user.js` can be recovered with "Turn all scripts OFF" | |
 | Chat dies without closing, such as leaving Wi-Fi | It reconnects by itself within about two minutes | Pass on the phone, and with a sped-up clock in a browser |
 | The same word or emote by several people | Only emotes become one line with a count | Pass |
 | Download from the login or profile page | Says that it is downloading, and where it was saved | Not tried on a phone yet |

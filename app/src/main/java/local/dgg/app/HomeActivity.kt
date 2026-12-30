@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.mozilla.geckoview.StorageController
 import java.lang.ref.WeakReference
 
 /** Shown over the video for a moment while chat is hidden. [whisperer] is set if it is about a whisper. */
@@ -104,10 +103,6 @@ class HomeActivity : ComponentActivity() {
     var alertsAllowed by mutableStateOf(true)
         private set
 
-    /** Goes up each time this screen is back, as Website view can change some settings too. */
-    var returns by mutableIntStateOf(0)
-        private set
-
     var visible = false
         private set
     var floating by mutableStateOf(false)
@@ -154,7 +149,6 @@ class HomeActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         visible = true
-        returns++
         app.screens++
         // The phone may have slept through it.
         if (sleepAt in 1..System.currentTimeMillis()) sleep.run()
@@ -265,8 +259,6 @@ class HomeActivity : ComponentActivity() {
 
     fun openSheet(url: String) = sheet.launch(SheetActivity.intent(this, url))
 
-    fun openWebsite() = startActivity(Intent(this, MainActivity::class.java))
-
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     // ---- Settings -------------------------------------------------------------------------
@@ -291,14 +283,9 @@ class HomeActivity : ComponentActivity() {
 
     /** Forgets the login on this phone. The rest of the site's data stays. */
     fun logOut() {
-        val flags = StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.AUTH_SESSIONS
-        app.runtime.storageController.clearDataFromBaseDomain(Links.DOMAIN, flags).accept(
-            {
-                chat.forgetSite()
-                site.reload()
-            },
-            { toast("Couldn't log out. Try Profile > Account instead.") },
-        )
+        if (!forgetLogin()) return toast("Couldn't log out. Try Profile > Edit my details instead.")
+        chat.forgetSite()
+        site.reload()
     }
 
     /** Must run while the app is on screen: Android refuses to start the chat service otherwise. */
@@ -373,6 +360,7 @@ class HomeActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         floating = isInPictureInPictureMode
         app.floating = isInPictureInPictureMode
+        site.tellFloating()
         inbox.seen()
         // Closed with its X, so it should stop. Turning the screen off doesn't come here.
         if (!isInPictureInPictureMode && !visible) site.stopListening()

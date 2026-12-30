@@ -1,51 +1,9 @@
 "use strict";
-// Runs in the site's pages and in its chat iframe. Everything here is optional: if the site
-// changes and a part no longer fits, that part switches itself off and the normal page shows.
-// It never reads cookies or login details. For the native screens it passes chat lines between the
-// site and the app on this phone, and nowhere else.
-
-const send = (msg) => browser.runtime.sendNativeMessage("dgg", msg).catch(() => null);
-const isTop = window === window.top;
-
-const COMPACT_CSS = `
-@media (orientation: portrait) and (max-width: 767px) {
-  /* Hide the title and badges, but keep the row with Change Platform and Close Embed. */
-  #bigscreen #stream-controls .stream-controls__group { display: none !important; }
-  /* The site stacks those buttons in a column on phones, which leaves a gap above chat. */
-  #bigscreen #stream-controls { padding: 4px 8px !important; }
-  #bigscreen #stream-controls > :not(.stream-controls__group) { flex-direction: row !important; }
-}
-@media (orientation: landscape) and (max-height: 500px) {
-  :root:not(.dgg-app-controls) #bigscreen #stream-panel > .header,
-  :root:not(.dgg-app-controls) #bigscreen #stream-controls { display: none !important; }
-  :root:not(.dgg-app-controls) #bigscreen #stream-wrap { padding: 0 !important; justify-content: center !important; }
-  :root:not(.dgg-app-controls) #bigscreen #embed { width: 100% !important; max-width: none !important; margin: 0 !important; }
-  /* On short screens the site hides this row itself, so it has to be asked for. */
-  :root.dgg-app-controls #bigscreen #stream-controls { display: flex !important; flex-shrink: 0; padding: 4px 8px !important; }
-  :root.dgg-app-controls #bigscreen #stream-controls .stream-controls__group { display: none !important; }
-  :root.dgg-app-controls #bigscreen #stream-wrap { padding: 0 !important; overflow-y: auto !important; justify-content: flex-start !important; }
-}`;
-
-/** True only if the page is still built the way the compact layout expects. */
-function compactFits() {
-  const needed = ["#stream-panel > .header", "#stream-wrap", "#embed", "#stream-controls .stream-controls__group"];
-  if (!needed.every((s) => document.querySelector("#bigscreen " + s))) return false;
-  // Never hide buttons in portrait, and never hide the video or chat.
-  const groups = [...document.querySelectorAll("#stream-controls .stream-controls__group")];
-  const hidden = [...document.querySelectorAll("#stream-panel > .header, #stream-controls")];
-  return !groups.some((g) => g.querySelector("button, a, input")) && !hidden.some((h) => h.querySelector("iframe, video"));
-}
-
-function applyCompact() {
-  if (!compactFits()) return send({ type: "warning", text: "Site layout changed, so the compact layout is off" });
-  const style = document.createElement("style");
-  style.id = "dgg-app-compact";
-  style.textContent = COMPACT_CSS;
-  document.head.append(style);
-  return true;
-}
-
-// Picture-in-picture shrinks the whole app, so for that time only the video may show.
+// Runs in the site's page behind the native screens. If the site changes and a part no longer fits, that part
+// does nothing. It never reads cookies or login details. It passes chat lines between the site and the app on
+// this phone, and nowhere else.
+(() => {
+// The native screens show only the video of this page.
 const PIP_CSS = `
 [data-dgg-pip="video"] {
   position: fixed !important; inset: 0 !important; z-index: 2147483647 !important;
@@ -71,10 +29,8 @@ function findVideo() {
     .sort((a, b) => area(b) - area(a))[0];
 }
 
-function setPip(on) {
-  // Frames are only restyled, never moved: moving one would restart the stream.
-  document.querySelectorAll("[data-dgg-pip]").forEach((e) => e.removeAttribute("data-dgg-pip"));
-  if (!on || document.fullscreenElement) return;
+/** Lets the video fill the page. Frames are only restyled, never moved: moving one would restart the stream. */
+function showOnlyVideo() {
   const video = findVideo();
   if (!video) return;
   if (!document.querySelector("#dgg-app-pip")) {
@@ -90,49 +46,6 @@ function setPip(on) {
     }
     e.parentElement.setAttribute("data-dgg-pip", "parent");
   }
-  setTimeout(() => {
-    const box = video.getBoundingClientRect();
-    const sizes = [innerWidth, innerHeight, box.width, box.height, visualViewport.width, visualViewport.height];
-    send({ type: "log", text: "Floating: page, video, visible = " + sizes.map(Math.round).join(" ") });
-  }, 1500);
-}
-
-/** Lets the app change the layout without a reload. */
-function listen(compact) {
-  const port = browser.runtime.connectNative("dgg");
-  let pip = false;
-  port.onMessage.addListener((msg) => {
-    document.documentElement.classList.toggle("dgg-app-controls", msg.showControls === true);
-    if (msg.pip !== pip) setPip((pip = msg.pip));
-  });
-  port.postMessage({ frame: "page", compact });
-}
-
-/**
- * Chat only sends whisper and mention alerts while its page is hidden. A floating video counts as
- * visible, so tell chat it is hidden for that time. Undone as soon as the full app is back.
- */
-function setChatHidden(on) {
-  // wrappedJSObject is the page's own view of the document, which chat's code reads.
-  const page = document.wrappedJSObject;
-  if (on) {
-    const fake = (value) => cloneInto({ configurable: true, get: () => value }, window, { cloneFunctions: true });
-    window.wrappedJSObject.Object.defineProperty(page, "visibilityState", fake("hidden"));
-    window.wrappedJSObject.Object.defineProperty(page, "hidden", fake(true));
-  } else {
-    delete page.visibilityState;
-    delete page.hidden;
-  }
-  document.dispatchEvent(new Event("visibilitychange"));
-}
-
-function listenInChat() {
-  let pip = false;
-  const port = browser.runtime.connectNative("dgg");
-  port.onMessage.addListener((msg) => {
-    if (msg.pip !== pip) setChatHidden((pip = msg.pip));
-  });
-  port.postMessage({ frame: "chat" });
 }
 
 function whenReady(fn) {
@@ -141,11 +54,6 @@ function whenReady(fn) {
   } else {
     fn();
   }
-}
-
-function whenLoaded(fn) {
-  if (document.readyState === "complete") fn();
-  else addEventListener("load", fn, { once: true });
 }
 
 /**
@@ -170,10 +78,10 @@ function unmuteLinkers() {
  * over the same connections the site uses, so the login works the same way.
  */
 function startNative() {
-  const port = browser.runtime.connectNative("dgg");
-  const tell = (event, data) => port.postMessage({ event, data });
-  // "content" is the page's own version, so the server sees an ordinary visit to the site.
-  const page = typeof content === "object" && content ? content : window;
+  const port = window.dggApp;
+  const tell = (event, data) => port.postMessage(JSON.stringify({ event, data }));
+  const send = (msg) => port.postMessage(JSON.stringify(msg));
+  const page = window;
   let chat = null;
   let failures = 0;
   let timer = 0;
@@ -215,7 +123,8 @@ function startNative() {
   setInterval(() => {
     const now = Date.now();
     // The phone slept, so silence means little yet. Give it a moment to catch up.
-    if (now - lookedAt > 45000) heardAt = Math.max(heardAt, now - 90000);
+    // In the background the engine itself lets this run only once a minute, which isn't sleep.
+    if (now - lookedAt > 75000) heardAt = Math.max(heardAt, now - 90000);
     lookedAt = now;
     if (!chat || chat.readyState !== 1 || now - heardAt < 120000) return;
     send({ type: "log", text: "Chat went silent, so connecting again" });
@@ -306,7 +215,7 @@ function startNative() {
       if (!path.startsWith("/api/")) throw new Error("not a data address");
       const options = { credentials: "include" };
       if (post) Object.assign(options, { method: "POST", headers: { "X-CSRF-Guard": "YEE" }, ...(sent ? { body: sent } : {}) });
-      const reply = await page.fetch(location.origin + path, cloneInto(options, page));
+      const reply = await page.fetch(location.origin + path, options);
       status = reply.status;
       body = await reply.text();
     } catch {
@@ -315,7 +224,8 @@ function startNative() {
     tell("REPLY", JSON.stringify({ id, status, body }));
   }
 
-  port.onMessage.addListener((msg) => {
+  port.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
     if (msg.cmd === "send") {
       if (chat && chat.readyState === 1) chat.send(msg.text);
       else tell("ERR", JSON.stringify({ description: "notconnected" }));
@@ -323,6 +233,9 @@ function startNative() {
       connectChat();
     } else if (msg.cmd === "people") {
       tell("USERS", JSON.stringify([...people.values()]));
+    } else if (msg.cmd === "looks") {
+      const found = JSON.parse(msg.text).map((nick) => people.get(nick.toLowerCase())).filter(Boolean);
+      tell("LOOKS", JSON.stringify(found.map(({ nick, features }) => ({ nick, features }))));
     } else if (msg.cmd === "watch") {
       location.hash = msg.text;
     } else if (msg.cmd === "fetch") {
@@ -330,41 +243,21 @@ function startNative() {
     } else if (msg.cmd === "platform") {
       document.querySelector("#change-platform-btn")?.click();
     }
-  });
+  };
+  tell("HELLO", "");
   unmuteLinkers();
   connectChat();
   connectStreams();
   whenReady(() => {
     document.querySelectorAll('iframe[src*="/embed/chat"]').forEach((f) => f.remove());
-    setPip(true);
+    showOnlyVideo();
   });
 }
 
-// Staying logged in is what you'd expect from an app, so tick the site's own "Remember Me" box.
-if (isTop) {
-  whenReady(() => document.querySelectorAll('input[name="rememberme"]').forEach((box) => (box.checked = true)));
+if (window === window.top) {
+  if (window.dggApp) startNative();
+} else if (location.pathname.includes("/chat")) {
+  // The site's own chat isn't needed next to the app's.
+  window.stop();
 }
-
-if (!isTop && location.pathname.includes("/chat")) whenReady(listenInChat);
-
-// Every frame says hello; the app answers with its settings.
-send({ type: "hello", frame: isTop ? "page" : "frame", path: location.pathname }).then((reply) => {
-  if (!reply) return;
-  const settings = JSON.parse(reply);
-  if (settings.native) {
-    if (isTop) startNative();
-    else if (location.pathname.includes("/chat")) window.stop();
-    return;
-  }
-  if (settings.reconnectChat) return whenLoaded(() => setTimeout(() => location.reload(), 500));
-  if (!isTop) return;
-  whenReady(() => {
-    if (location.pathname === settings.homePath) {
-      const status = performance.getEntriesByType("navigation")[0]?.responseStatus;
-      // The Big Screen address was removed or renamed.
-      if (status === 404 || status === 410) return send({ type: "homeMissing" });
-    }
-    const compact = settings.compact && document.querySelector("#bigscreen") && applyCompact() === true;
-    listen(Boolean(compact));
-  });
-});
+})();

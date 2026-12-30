@@ -273,6 +273,7 @@ class Inbox(private val home: HomeActivity) {
             // Mentions seen live may not be in the site's logs yet.
             val fresh = mentions.orEmpty().filter { old -> loaded.none { it.nick == old.nick && it.text == old.text } }
             mentions = (loaded + fresh).sortedByDescending { it.time }
+            chat.learnLooks(loaded.map { it.nick })
         }
     }
 

@@ -33,17 +33,6 @@
             </intent-filter>
         </activity>
 
-        <!-- The whole site as a page, for scripts and anything the native screens don't have yet. -->
-        <activity
-            android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
-            android:enableOnBackInvokedCallback="false"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:supportsPictureInPicture="true"
-            android:windowSoftInputMode="adjustResize">
-        </activity>
-
         <activity
             android:name=".SheetActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"

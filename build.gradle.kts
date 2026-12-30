@@ -1,6 +1,6 @@
 buildscript {
     dependencies {
-        // GeckoView needs a newer Kotlin than the Android plugin brings. Keep this at or above its version.
+        // A newer Kotlin than the Android plugin brings. Both lines need the same version.
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
         classpath("org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.4.21")
     }
